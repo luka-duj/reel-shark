@@ -7,7 +7,7 @@ import { emptyComposition } from '../src/timeline/composition.js';
 import { resetComposition } from '../src/timeline/document-store.js';
 import { exportTimelines } from '../src/timeline/run-plan.js';
 
-// `clip timeline export --all` and the `exportTimelines` it shares with the UI,
+// `reel-shark timeline export --all` and the `exportTimelines` it shares with the UI,
 // on the paths that run no FFmpeg; tests/integration renders real shorts.
 
 let workspace: string;
@@ -44,7 +44,7 @@ describe('exportTimelines', () => {
   });
 });
 
-describe('clip timeline export --all', () => {
+describe('reel-shark timeline export --all', () => {
   it('exports every short but main, and fails the run when one cannot render', async () => {
     await resetComposition(emptyComposition({ width: 1080, height: 1920 }), 'best-1');
     await runTimeline(['export', '--all', join(workspace, 'shorts')]);
@@ -56,7 +56,7 @@ describe('clip timeline export --all', () => {
 
   it('needs a folder and at least one short', async () => {
     await expect(runTimeline(['export', '--all'])).rejects.toThrow(
-      'Usage: clip timeline export --all <dir>',
+      'Usage: reel-shark timeline export --all <dir>',
     );
     await expect(runTimeline(['export', '--all', join(workspace, 'shorts')])).rejects.toThrow(
       'No shorts to export.',
