@@ -1,0 +1,20 @@
+{
+  "name": "reel-shark",
+  "interface": {
+    "displayName": "ReelShark"
+  },
+  "plugins": [
+    {
+      "name": "reel-shark",
+      "source": {
+        "source": "local",
+        "path": "./plugins/reel-shark"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

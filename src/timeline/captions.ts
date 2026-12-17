@@ -1,0 +1,550 @@
+import { fontFileFor, type GlyphWidths, glyphWidthsOf } from '../ffmpeg/font.js';
+import { TEXT_EDGE_PX, videoLayers } from './compile.js';
+import {
+  type Anchor,
+  type Clip,
+  type Composition,
+  clipEndSec,
+  type MediaClip,
+  makeClipId,
+  type TextClip,
+  type TextStyle,
+} from './composition.js';
+import { type CompositionOp, textClip, videoTrack } from './ops.js';
+import { socialGuide } from './social-profiles.js';
+import {
+  type ClipWord,
+  clipWords,
+  NoTranscriptError,
+  type Transcript,
+  transcriptIdOf,
+} from './transcript.js';
+
+/**
+ * Captions from a stored transcript: the spoken words grouped into short
+ * phrases (or one word at a time), each a text clip on a caption track above
+ * the picture, timed to the speech. Export burns them in. Making captions
+ * replaces the ones already there, so running it again after an edit brings
+ * them back in line with the speech.
+ */
+
+export const DEFAULT_CAPTION_TRACK = 'captions';
+export const DEFAULT_CAPTION_WORDS = 7;
+
+/** Widest caption, in Latin characters (a CJK character counts as two). */
+const MAX_CAPTION_WIDTH = 32;
+/** The box drawtext draws behind a caption reaches this far past its text. */
+const CAPTION_BOX_PX = 12;
+/** Share of a portrait canvas the vertical feeds' overlays cover: the caption,
+ *  buttons and progress bar at the bottom, the action column at the sides. */
+const PORTRAIT_BOTTOM_SHARE = 0.25;
+const PORTRAIT_SIDE_SHARE = 0.14;
+/** A pause this long between words starts a new caption, or a new sentence. */
+export const PAUSE_SEC = 0.7;
+/** How long a caption stays up after its last word, unless the next one starts. */
+const HOLD_SEC = 0.4;
+/** Shortest caption shown. */
+const MIN_CAPTION_SEC = 0.3;
+
+export interface CaptionRequest {
+  /** Caption this media clip only; default every transcribed media clip. */
+  clipId?: string;
+  /** The transcript the caller read, refused if it changed (with `clipId`). */
+  transcriptId?: string;
+  /** Most words on screen at once; 1 shows one word at a time. */
+  maxWords?: number;
+  speakerLabels?: boolean;
+  /** Caption track id. */
+  track?: string;
+  style?: Partial<TextStyle>;
+}
+
+/** A clip's source transcript, as stored (never transcribed here). */
+export type TranscriptLookup = (
+  clipId: string,
+  transcriptId?: string,
+) => Promise<{ clip: MediaClip; transcript: Transcript }>;
+
+export interface CaptionPlan {
+  ops: CompositionOp[];
+  /** Captions written. */
+  captions: number;
+  /** Media clips captioned. */
+  clipIds: string[];
+  track: string;
+}
+
+/** Thrown when captions can't be made (no transcript, a bad caption track). */
+export class CaptionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CaptionError';
+  }
+}
+
+export interface CaptionCue {
+  text: string;
+  speaker?: string;
+  startSec: number;
+  endSec: number;
+}
+
+export function anchorCaption(
+  clip: MediaClip,
+  transcript: Transcript,
+  cue: CaptionCue,
+  knownTranscriptId = transcriptIdOf(transcript),
+): TextClip['speechAnchor'] {
+  const sourceInSec = Math.max(clip.sourceInSec, clip.sourceInSec + cue.startSec - clip.startSec);
+  const sourceOutSec = Math.min(clip.sourceOutSec, clip.sourceInSec + cue.endSec - clip.startSec);
+  let low = 0;
+  let high = transcript.words.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if ((transcript.words[mid]?.endSec ?? Infinity) <= sourceInSec + 0.001) low = mid + 1;
+    else high = mid;
+  }
+  const fromIndex = low;
+  while (
+    low < transcript.words.length - 1 &&
+    (transcript.words[low + 1]?.startSec ?? Infinity) < sourceOutSec - 0.001
+  )
+    low++;
+  if (!transcript.words[fromIndex] || sourceOutSec <= sourceInSec) return undefined;
+  return {
+    mediaId: clip.mediaId,
+    originClipId: clip.captionLineage ?? clip.id,
+    transcriptId: knownTranscriptId,
+    fromIndex,
+    toIndex: low,
+    sourceInSec,
+    sourceOutSec,
+  };
+}
+
+/**
+ * Plan the caption edit: remove the captions it replaces (all of the caption
+ * track, or those over `clipId`), then add one text clip per caption. One
+ * batch, so one undo restores the old captions.
+ */
+export async function planCaptions(
+  comp: Composition,
+  request: CaptionRequest,
+  transcriptFor: TranscriptLookup,
+  mintId: () => string = makeClipId,
+): Promise<CaptionPlan> {
+  const trackId = request.track ?? DEFAULT_CAPTION_TRACK;
+  const maxWords = request.maxWords ?? DEFAULT_CAPTION_WORDS;
+  const track = comp.tracks.find((t) => t.id === trackId);
+  if (track && (track.kind !== 'video' || track.clips.some((c) => c.kind !== 'text'))) {
+    throw new CaptionError(
+      `Track "${trackId}" holds ${track.kind === 'video' ? 'video' : 'audio'}, not just text; captions need a track of their own. Pick another track.`,
+    );
+  }
+
+  const sources = request.clipId
+    ? [await transcriptFor(request.clipId, request.transcriptId)]
+    : await everyTranscribedClip(comp, trackId, transcriptFor);
+
+  // A clip's captions run from its start to the next clip on its track, so the
+  // ones a trim left past its new end are replaced too.
+  const spans = sources.map(({ clip }) => ({
+    start: clip.startSec,
+    end: nextClipStart(comp, clip),
+  }));
+  const replaced = (c: Clip): boolean =>
+    !request.clipId || spans.some((s) => c.startSec < s.end && clipEndSec(c) > s.start);
+  const kept = (track?.clips ?? []).filter((c) => !replaced(c));
+  const removed = (track?.clips.length ?? 0) - kept.length;
+
+  const style = { ...defaultCaptionStyle(comp), ...request.style };
+  const maxWidth = captionWidthBudget(comp, style);
+  const widths = glyphWidthsFor(
+    sources
+      .flatMap(({ clip, transcript }) => clipWords(transcript, clip).map((w) => w.text))
+      .join(' '),
+  );
+  const added: CompositionOp[] = sources.flatMap(({ clip, transcript }) => {
+    const transcriptId = transcriptIdOf(transcript);
+    return groupCaptions(
+      clipWords(transcript, clip),
+      clipEndSec(clip),
+      maxWords,
+      maxWidth,
+      widths,
+    ).map((cue): CompositionOp => {
+      const text = request.speakerLabels && cue.speaker ? `${cue.speaker}: ${cue.text}` : cue.text;
+      return {
+        op: 'addClip',
+        trackId,
+        clip: textClip({
+          id: mintId(),
+          text,
+          startSec: cue.startSec,
+          durationSec: roundMs(cue.endSec - cue.startSec),
+          style: fitCaptionStyle(
+            text,
+            style,
+            comp,
+            request.speakerLabels ? glyphWidthsFor(text) : widths,
+          ),
+          speechAnchor: anchorCaption(clip, transcript, cue, transcriptId),
+        }),
+      };
+    });
+  });
+
+  // Match by word indices on the same transcript, or by the same source
+  // interval when recognition was refreshed and produced different indices.
+  const preserved = new Set<string>();
+  const reviewed = (track?.clips ?? []).filter(
+    (clip): clip is TextClip =>
+      clip.kind === 'text' && clip.confirmedCaption === true && replaced(clip),
+  );
+  for (const prior of reviewed) {
+    const anchor = prior.speechAnchor;
+    const matches = added.flatMap((op) => {
+      if (op.op !== 'addClip' || op.clip.kind !== 'text' || !anchor || preserved.has(op.clip.id))
+        return [];
+      const current = op.clip.speechAnchor;
+      if (
+        !current ||
+        current.mediaId !== anchor.mediaId ||
+        current.originClipId !== anchor.originClipId
+      )
+        return [];
+      const sameCue =
+        current.transcriptId === anchor.transcriptId
+          ? current.fromIndex === anchor.fromIndex && current.toIndex === anchor.toIndex
+          : Math.abs(current.sourceInSec - anchor.sourceInSec) <= 0.02 &&
+            Math.abs(current.sourceOutSec - anchor.sourceOutSec) <= 0.02;
+      return sameCue ? [op.clip] : [];
+    });
+    const match = matches.length === 1 ? matches[0] : undefined;
+    if (!match)
+      throw new CaptionError(
+        'Caption regeneration conflicts with confirmed cue ' +
+          prior.id +
+          '. Review its source word range before replacing the track.',
+      );
+    preserved.add(match.id);
+    match.text = prior.text;
+    match.confirmedCaption = true;
+    match.captionTiming = prior.captionTiming;
+    match.startSec += prior.captionTiming?.lead ?? 0;
+    match.durationSec += (prior.captionTiming?.tail ?? 0) - (prior.captionTiming?.lead ?? 0);
+    match.style = fitCaptionStyle(match.text, style, comp, glyphWidthsFor(match.text));
+  }
+  if (preserved.size) {
+    const merged = [...kept, ...added.flatMap((op) => (op.op === 'addClip' ? [op.clip] : []))].sort(
+      (a, b) => a.startSec - b.startSec,
+    );
+    if (
+      merged.some(
+        (clip, index) =>
+          clip.startSec < 0 ||
+          (clip.kind === 'text' && clip.durationSec <= 0) ||
+          (index > 0 && clipEndSec(merged[index - 1]!) - clip.startSec > 0.001),
+      )
+    ) {
+      throw new CaptionError(
+        'Regeneration would overlap or invalidate a confirmed caption. Review the current cue timing first.',
+      );
+    }
+  }
+
+  // The caption track sits above the picture, so the picture can't hide it; one
+  // left under it (the picture moved up a track since) is lifted to the top.
+  const { picture } = videoLayers(comp);
+  const lift = Boolean(
+    track && picture && comp.tracks.indexOf(track) < comp.tracks.indexOf(picture),
+  );
+  let trackOps: CompositionOp[];
+  if (!track) trackOps = [{ op: 'addTrack', track: videoTrack({ id: trackId }) }];
+  else if (lift) {
+    trackOps = [
+      { op: 'removeTrack', trackId },
+      { op: 'addTrack', track: { ...track, clips: kept, transitions: [] } },
+    ];
+  } else {
+    trackOps = track.clips
+      .filter((c) => !kept.includes(c))
+      .map((c): CompositionOp => ({ op: 'removeClip', clipId: c.id }));
+  }
+  return {
+    ops: added.length > 0 || removed > 0 || lift ? [...trackOps, ...added] : [],
+    captions: added.length,
+    clipIds: sources.map(({ clip }) => clip.id),
+    track: trackId,
+  };
+}
+
+/** Where the next clip on a clip's track starts (Infinity when it's the last). */
+function nextClipStart(comp: Composition, clip: MediaClip): number {
+  const track = comp.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
+  return (track?.clips ?? [])
+    .filter((c) => c.id !== clip.id && c.startSec >= clip.startSec)
+    .reduce(
+      (next, c) => Math.min(next, Math.max(c.startSec, clipEndSec(clip))),
+      Number.POSITIVE_INFINITY,
+    );
+}
+
+/** Every media clip outside the caption track whose source has a transcript.
+ *  Clips of the same source share one lookup. */
+async function everyTranscribedClip(
+  comp: Composition,
+  captionTrack: string,
+  transcriptFor: TranscriptLookup,
+): Promise<{ clip: MediaClip; transcript: Transcript }[]> {
+  const clips = comp.tracks
+    .filter((t) => t.id !== captionTrack && t.kind === 'video')
+    .flatMap((t) => t.clips)
+    .filter((c): c is MediaClip => c.kind === 'media')
+    .sort((a, b) => a.startSec - b.startSec);
+  const bySource = new Map<string, Transcript | null>();
+  const found: { clip: MediaClip; transcript: Transcript }[] = [];
+  for (const clip of clips) {
+    let transcript = bySource.get(clip.mediaId);
+    if (transcript === undefined) {
+      try {
+        transcript = (await transcriptFor(clip.id)).transcript;
+      } catch (err) {
+        if (!(err instanceof NoTranscriptError)) throw err;
+        transcript = null;
+      }
+      bySource.set(clip.mediaId, transcript);
+    }
+    if (transcript) found.push({ clip, transcript });
+  }
+  if (found.length === 0) {
+    throw new CaptionError(
+      'No clip has a transcript yet. Transcribe one first (`clip timeline transcribe` or timeline_transcript).',
+    );
+  }
+  return found;
+}
+
+/**
+ * Where captions stay clear of what a platform draws over the video. On a
+ * portrait canvas (Shorts, Reels, TikTok) that is the bottom quarter and 14%
+ * at each side: none of them publishes pixel specs for organic posts and
+ * third-party estimates conflict, so one conservative box. Standard 16:9
+ * uses the widescreen guide. Other non-portrait canvases keep the 40 px edge.
+ */
+export function safeArea(comp: Composition): { side: number; bottom: number } {
+  if (comp.height <= comp.width && comp.socialProfile !== 'standard-landscape')
+    return { side: TEXT_EDGE_PX, bottom: TEXT_EDGE_PX };
+  if (comp.socialProfile) {
+    const guide = socialGuide(comp.width, comp.height);
+    return {
+      side: Math.ceil(Math.max(guide.left, guide.right) * comp.width),
+      bottom: Math.ceil(guide.bottom * comp.height),
+    };
+  }
+  return {
+    side: Math.round(PORTRAIT_SIDE_SHARE * comp.width),
+    bottom: Math.round(PORTRAIT_BOTTOM_SHARE * comp.height),
+  };
+}
+
+/** Captions sized to the canvas, including the box inside the applicable guide. */
+export function defaultCaptionStyle(comp: Composition): TextStyle {
+  const style: TextStyle = {
+    fontSize: Math.round(Math.min(comp.width, comp.height) / 20),
+    color: 'white',
+    background: 'black@0.6',
+    anchor: 'bottom-center' satisfies Anchor,
+  };
+  if (comp.height <= comp.width && comp.socialProfile !== 'standard-landscape') return style;
+  // The box drawtext draws behind the text reaches past it, so the text keeps
+  // that much further in for the box to stay inside the safe area too.
+  const { bottom } = safeArea(comp);
+  return { ...style, margin: { x: captionSideMargin(comp), y: bottom + CAPTION_BOX_PX } };
+}
+
+/** Leave room for the caption box inside the target safe area. */
+export function captionSideMargin(comp: Composition): number {
+  return comp.height <= comp.width && comp.socialProfile !== 'standard-landscape'
+    ? TEXT_EDGE_PX
+    : safeArea(comp).side + CAPTION_BOX_PX;
+}
+
+/** Pixels a caption line's text may take between the style's side margins. */
+function captionRoomPx(comp: Composition, style: TextStyle): number {
+  return Math.max(1, comp.width - 2 * (style.margin?.x ?? TEXT_EDGE_PX));
+}
+
+/**
+ * How wide a caption line may be, in em of its font: what fits between the
+ * style's side margins at its font size. drawtext doesn't wrap, so a wider
+ * line runs off the frame or into a platform's buttons.
+ */
+export function captionWidthBudget(comp: Composition, style: TextStyle): number {
+  return captionRoomPx(comp, style) / style.fontSize;
+}
+
+/** The caption style a line is drawn with: a single word too wide for the
+ *  room even on a line of its own gets a font size that fits it. */
+export function fitCaptionStyle(
+  text: string,
+  style: TextStyle,
+  comp: Composition,
+  widths?: GlyphWidths,
+): TextStyle {
+  const width = textWidthEm(text, widths);
+  const room = captionRoomPx(comp, style);
+  if (width * style.fontSize <= room) return style;
+  return { ...style, fontSize: Math.max(1, Math.floor(room / width)) };
+}
+
+/**
+ * Group a clip's words (timeline times) into captions: a new one starts after
+ * `maxWords` words, past 32 characters or `maxWidthEm` em of estimated width,
+ * after a pause, or after a sentence ends. Each stays up a moment after its
+ * last word, but never into the next one or past `endSec`.
+ */
+export function groupCaptions(
+  words: ClipWord[],
+  endSec: number,
+  maxWords: number,
+  maxWidthEm: number = Number.POSITIVE_INFINITY,
+  widths?: GlyphWidths,
+): CaptionCue[] {
+  const groups: ClipWord[][] = [];
+  let current: ClipWord[] = [];
+  for (const word of words) {
+    const prev = current[current.length - 1];
+    if (
+      prev &&
+      (current.length >= maxWords ||
+        (word.speaker && prev.speaker && word.speaker !== prev.speaker) ||
+        word.startSec - prev.endSec > PAUSE_SEC ||
+        endsSentence(prev.text) ||
+        tooWide(joinWords([...current, word].map((w) => w.text)), maxWidthEm, widths))
+    ) {
+      groups.push(current);
+      current = [];
+    }
+    current.push(word);
+  }
+  if (current.length > 0) groups.push(current);
+
+  const cues: CaptionCue[] = [];
+  groups.forEach((group, i) => {
+    const first = group[0];
+    const last = group[group.length - 1];
+    if (!first || !last) return;
+    const limit = Math.min(groups[i + 1]?.[0]?.startSec ?? endSec, endSec);
+    const end = Math.min(Math.max(last.endSec + HOLD_SEC, first.startSec + MIN_CAPTION_SEC), limit);
+    if (end - first.startSec < 0.001) return;
+    cues.push({
+      text: joinWords(group.map((w) => w.text)),
+      ...(first.speaker ? { speaker: first.speaker } : {}),
+      startSec: roundMs(first.startSec),
+      // Down, so a clip that ends between milliseconds still holds its caption.
+      endSec: floorMs(end),
+    });
+  });
+  return cues;
+}
+
+// Script_Extensions, not Script: shared marks such as the prolonged sound mark
+// ー are Common by script but belong to kana.
+const NO_SPACE_SCRIPT =
+  /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]/u;
+const CLOSING_PUNCTUATION = /^[,.!?;:%)\]}。，、！？：；）」』]/u;
+
+/** Join words with spaces, except between Chinese/Japanese characters (written
+ *  without them) and before closing punctuation. */
+export function joinWords(texts: string[]): string {
+  let out = '';
+  for (const text of texts) {
+    const before = out.slice(-1);
+    const glued =
+      out === '' ||
+      CLOSING_PUNCTUATION.test(text) ||
+      (NO_SPACE_SCRIPT.test(before) && NO_SPACE_SCRIPT.test(text.charAt(0)));
+    out += glued ? text : ` ${text}`;
+  }
+  return out;
+}
+
+/** Whether a word ends a sentence: it ends in . ! ? … (or 。！？), maybe
+ *  followed by a closing quote or bracket. */
+export function endsSentence(text: string): boolean {
+  return /[.!?。！？…]["')\]」』]?$/u.test(text);
+}
+
+const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{20000}-\u{3fffd}]/u;
+
+/** Width in Latin characters: East Asian characters are drawn about twice as wide. */
+function displayWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) width += WIDE.test(ch) ? 2 : 1;
+  return width;
+}
+
+function tooWide(text: string, maxWidthEm: number, widths?: GlyphWidths): boolean {
+  return displayWidth(text) > MAX_CAPTION_WIDTH || textWidthEm(text, widths) > maxWidthEm;
+}
+
+const WIDEST = /[WMmw@%#&ÆŒæœ]/u;
+const NARROW = /[ijlItfr.,:;'’!|()[\]-]/u;
+/** ASCII math signs: DejaVu draws them at about 0.84 em. */
+const SIGNS = /[+=<>~^]/u;
+const ASCII = /^[\x20-\x7e]$/;
+
+/**
+ * A line's width in em, estimated from the characters' advances in common
+ * sans-serif caption fonts: for each class at least what Arial and DejaVu Sans
+ * draw (W and m are about 0.95–1.0 em), so the estimate errs wide and a line it
+ * lets through fits on screen. Accented Latin counts as its base letter; other
+ * scripts count as their widest letters (DejaVu's Щ and Ю are about 1.1 em).
+ * When the font's own widths are given, each character counts at least its
+ * real advance: a font wider than the estimate, or a glyph outside the
+ * classes, can no longer slip a line past the safe area, while narrower
+ * glyphs keep the estimate, so lines fitted before stay fitted.
+ */
+export function textWidthEm(text: string, widths?: GlyphWidths): number {
+  let width = 0;
+  for (const ch of text) {
+    const base = ch.normalize('NFD').charAt(0);
+    let est: number;
+    if (base === ' ') est = 0.32;
+    else if (WIDE.test(ch) || WIDEST.test(base)) est = 1;
+    else if (!ASCII.test(base)) est = base === base.toLowerCase() ? 0.95 : 1.1;
+    else if (SIGNS.test(base)) est = 0.85;
+    else if (NARROW.test(base)) est = 0.4;
+    else if (base !== base.toLowerCase()) est = 0.8;
+    else est = 0.64;
+    const real = widths?.(ch.codePointAt(0) ?? 0);
+    width += real === undefined ? est : Math.max(real, est);
+  }
+  return width;
+}
+
+/**
+ * The advance widths of the font `text` is drawn with, or undefined when no
+ * font file is available: fitting then uses the per-class estimate. Resolved
+ * once for a whole transcript — the first font covering every glyph — so the
+ * cues are fitted by the font they are drawn with in the common case. A
+ * missing font is a planning fallback, not an error: the export still
+ * reports it.
+ */
+export function glyphWidthsFor(text: string): GlyphWidths | undefined {
+  try {
+    const file = fontFileFor(text, { always: true });
+    return file ? (glyphWidthsOf(file) ?? undefined) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function roundMs(sec: number): number {
+  return Math.round(sec * 1000) / 1000;
+}
+
+function floorMs(sec: number): number {
+  return Math.floor(sec * 1000 + 1e-6) / 1000;
+}

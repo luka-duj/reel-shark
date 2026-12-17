@@ -1,0 +1,403 @@
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  fontFileFor,
+  glyphWidthsOf,
+  MissingFontError,
+  parseCmap,
+  parseCmapGlyphIds,
+  readCoverage,
+} from '../src/ffmpeg/font.js';
+
+// Minimal fonts: just an sfnt header and a `cmap`, which is all the coverage
+// check reads.
+
+/** A format 12 subtable mapping each [start, end] range to glyphs from 1. */
+function format12(ranges: [number, number][]): Buffer {
+  const buf = Buffer.alloc(16 + ranges.length * 12);
+  buf.writeUInt16BE(12, 0);
+  buf.writeUInt32BE(buf.length, 4);
+  buf.writeUInt32BE(ranges.length, 12);
+  let glyph = 1;
+  ranges.forEach(([start, end], i) => {
+    buf.writeUInt32BE(start, 16 + i * 12);
+    buf.writeUInt32BE(end, 20 + i * 12);
+    buf.writeUInt32BE(glyph, 24 + i * 12);
+    glyph += end - start + 1;
+  });
+  return buf;
+}
+
+/** A format 4 subtable: one delta-mapped segment, one through the glyph array
+ *  (whose second entry is glyph 0, i.e. missing), and the 0xFFFF terminator. */
+function format4(): Buffer {
+  const segments = [
+    { start: 0x41, end: 0x5a, delta: -0x40, rangeOffset: 0 }, // A–Z
+    { start: 0x430, end: 0x431, delta: 0, rangeOffset: 1 }, // а (glyph 30), б (0)
+    { start: 0xffff, end: 0xffff, delta: 1, rangeOffset: 0 },
+  ];
+  const n = segments.length;
+  const glyphArray = [30, 0];
+  const buf = Buffer.alloc(16 + n * 8 + glyphArray.length * 2);
+  buf.writeUInt16BE(4, 0);
+  buf.writeUInt16BE(buf.length, 2);
+  buf.writeUInt16BE(n * 2, 6);
+  const ends = 14;
+  const starts = ends + n * 2 + 2;
+  const deltas = starts + n * 2;
+  const offsets = deltas + n * 2;
+  segments.forEach((s, i) => {
+    buf.writeUInt16BE(s.end, ends + i * 2);
+    buf.writeUInt16BE(s.start, starts + i * 2);
+    buf.writeInt16BE(s.delta, deltas + i * 2);
+    // Bytes from this idRangeOffset entry to the glyph array.
+    const toArray = (n - i) * 2;
+    buf.writeUInt16BE(s.rangeOffset ? toArray : 0, offsets + i * 2);
+  });
+  for (const [i, g] of glyphArray.entries()) buf.writeUInt16BE(g, offsets + n * 2 + i * 2);
+  return buf;
+}
+
+/** A format 4 subtable with `n` delta-mapped segments, plus the 0xFFFF
+ *  terminator: segment i covers [0x100 + i * 16, +5] with glyph id cp + i + 1. */
+function format4Many(n: number): Buffer {
+  const segments = Array.from({ length: n }, (_, i) => ({
+    start: 0x100 + i * 16,
+    end: 0x100 + i * 16 + 5,
+    delta: i + 1,
+  }));
+  segments.push({ start: 0xffff, end: 0xffff, delta: 1 });
+  const m = segments.length;
+  const buf = Buffer.alloc(16 + m * 8);
+  buf.writeUInt16BE(4, 0);
+  buf.writeUInt16BE(buf.length, 2);
+  buf.writeUInt16BE(m * 2, 6);
+  const ends = 14;
+  const starts = ends + m * 2 + 2;
+  const deltas = starts + m * 2;
+  const offsets = deltas + m * 2;
+  segments.forEach((s, i) => {
+    buf.writeUInt16BE(s.end, ends + i * 2);
+    buf.writeUInt16BE(s.start, starts + i * 2);
+    buf.writeInt16BE(s.delta, deltas + i * 2);
+    buf.writeUInt16BE(0, offsets + i * 2);
+  });
+  return buf;
+}
+
+function sfnt(platform: number, encoding: number, subtable: Buffer, base = 0): Buffer {
+  const cmap = Buffer.concat([Buffer.alloc(12), subtable]);
+  cmap.writeUInt16BE(1, 2);
+  cmap.writeUInt16BE(platform, 4);
+  cmap.writeUInt16BE(encoding, 6);
+  cmap.writeUInt32BE(12, 8);
+  const header = Buffer.alloc(28);
+  header.writeUInt32BE(0x00010000, 0);
+  header.writeUInt16BE(1, 4);
+  header.write('cmap', 12, 'latin1');
+  header.writeUInt32BE(base + 28, 20);
+  header.writeUInt32BE(cmap.length, 24);
+  return Buffer.concat([header, cmap]);
+}
+
+/** A `cmap` table holding one subtable. */
+function cmapTable(subtable: Buffer, platform = 3, encoding = 10): Buffer {
+  const cmap = Buffer.concat([Buffer.alloc(12), subtable]);
+  cmap.writeUInt16BE(1, 2);
+  cmap.writeUInt16BE(platform, 4);
+  cmap.writeUInt16BE(encoding, 6);
+  cmap.writeUInt32BE(12, 8);
+  return cmap;
+}
+
+/** A font with several tables; offsets count from `base` (for collections). */
+function sfntTables(tables: [string, Buffer][], base = 0): Buffer {
+  const n = tables.length;
+  const header = Buffer.alloc(12 + n * 16);
+  header.writeUInt32BE(0x00010000, 0);
+  header.writeUInt16BE(n, 4);
+  let offset = header.length;
+  const parts: Buffer[] = [header];
+  tables.forEach(([tag, table], i) => {
+    header.write(tag, 12 + i * 16, 'latin1');
+    header.writeUInt32BE(offset + base, 12 + i * 16 + 8);
+    header.writeUInt32BE(table.length, 12 + i * 16 + 12);
+    parts.push(table);
+    offset += table.length;
+  });
+  return Buffer.concat(parts);
+}
+
+/** `head`: units per em at offset 18. */
+function headTable(unitsPerEm: number): Buffer {
+  const buf = Buffer.alloc(54);
+  buf.writeUInt16BE(unitsPerEm, 18);
+  return buf;
+}
+
+/** `hhea`: glyph metric count at offset 34. */
+function hheaTable(numMetrics: number): Buffer {
+  const buf = Buffer.alloc(36);
+  buf.writeUInt16BE(numMetrics, 34);
+  return buf;
+}
+
+/** `hmtx`: one advance (and side bearing) per metric. */
+function hmtxTable(advances: number[]): Buffer {
+  const buf = Buffer.alloc(advances.length * 4);
+  advances.forEach((a, i) => {
+    buf.writeUInt16BE(a, i * 4);
+  });
+  return buf;
+}
+
+/** A–C map to glyphs 1–3; advances 400/600/800 at 1000 units per em. */
+function metricsTables(): [string, Buffer][] {
+  return [
+    ['cmap', cmapTable(format12([[0x41, 0x43]]))],
+    ['head', headTable(1000)],
+    ['hhea', hheaTable(3)],
+    ['hmtx', hmtxTable([400, 600, 800])],
+  ];
+}
+
+/** A collection whose first font is `font`; table offsets count from the file start. */
+function ttc(fontAt12: (base: number) => Buffer): Buffer {
+  const head = Buffer.alloc(16);
+  head.write('ttcf', 0, 'latin1');
+  head.writeUInt32BE(0x00010000, 4);
+  head.writeUInt32BE(1, 8);
+  head.writeUInt32BE(16, 12);
+  return Buffer.concat([head, fontAt12(16)]);
+}
+
+let dir: string;
+const paths: Record<string, string> = {};
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'mmc-font-'));
+  const fonts: Record<string, Buffer> = {
+    latin: sfnt(3, 1, format4()),
+    cyrillic: sfnt(
+      3,
+      10,
+      format12([
+        [0x20, 0x7e],
+        [0x400, 0x4ff],
+      ]),
+    ),
+    cjk: ttc((base) =>
+      sfnt(
+        0,
+        4,
+        format12([
+          [0x20, 0x7e],
+          [0x400, 0x4ff],
+          [0x4e00, 0x9fff],
+        ]),
+        base,
+      ),
+    ),
+    symbolOnly: sfnt(3, 0, format12([[0x4e00, 0x9fff]])),
+    metrics: sfntTables(metricsTables()),
+    metricsTtc: ttc((base) => sfntTables(metricsTables(), base)),
+    noMetrics: sfntTables(metricsTables().slice(0, 3)),
+  };
+  for (const [name, buf] of Object.entries(fonts)) {
+    paths[name] = join(dir, `${name}.ttf`);
+    await writeFile(paths[name], buf);
+  }
+});
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('readCoverage', () => {
+  it('reads format 4, including glyph-array segments and glyph 0 as missing', () => {
+    const covers = readCoverage(paths.latin as string);
+    expect(covers?.(0x41)).toBe(true);
+    expect(covers?.(0x61)).toBe(false);
+    expect(covers?.(0x430)).toBe(true);
+    expect(covers?.(0x431)).toBe(false);
+    expect(covers?.(0x1f600)).toBe(false);
+  });
+
+  it('reads format 12 and the first font of a collection', () => {
+    expect(readCoverage(paths.cyrillic as string)?.(0x416)).toBe(true);
+    const cjk = readCoverage(paths.cjk as string);
+    expect(cjk?.(0x4f60)).toBe(true);
+    expect(cjk?.(0x3042)).toBe(false);
+  });
+
+  it('ignores non-Unicode subtables', () => {
+    expect(readCoverage(paths.symbolOnly as string)).toBeNull();
+  });
+});
+
+describe('fontFileFor', () => {
+  const candidates = () => [
+    join(dir, 'missing.ttf'),
+    paths.latin as string,
+    paths.cyrillic as string,
+    paths.cjk as string,
+  ];
+
+  it('leaves Latin text on the default font', () => {
+    expect(fontFileFor('Café, “quoted” — fine', { candidates: candidates() })).toBeUndefined();
+  });
+
+  it('gives Latin text a file only when asked, and the default font when none is readable', () => {
+    expect(fontFileFor('PLAIN CAPTION', { always: true, candidates: candidates() })).toBe(
+      paths.latin,
+    );
+    expect(
+      fontFileFor('PLAIN CAPTION', { always: true, candidates: [join(dir, 'missing.ttf')] }),
+    ).toBeUndefined();
+  });
+
+  it('picks the first font that has every glyph, skipping unreadable ones', () => {
+    expect(fontFileFor('Жизнь', { candidates: candidates() })).toBe(paths.cyrillic);
+    expect(fontFileFor('Жизнь 你好', { candidates: candidates() })).toBe(paths.cjk);
+  });
+
+  it('needs no glyph for a variation selector', () => {
+    expect(fontFileFor('Жизнь\uFE0F', { candidates: candidates() })).toBe(paths.cyrillic);
+  });
+
+  it('finds a font installed after a check came up empty', async () => {
+    const later = join(dir, 'installed-later.ttf');
+    expect(() => fontFileFor('あ', { candidates: [later] })).toThrow(MissingFontError);
+    await writeFile(later, sfnt(3, 10, format12([[0x3040, 0x309f]])));
+    expect(fontFileFor('あ', { candidates: [later] })).toBe(later);
+  });
+
+  it('re-reads a font file that changed in place', async () => {
+    const changed = join(dir, 'changed.ttf');
+    await writeFile(changed, sfnt(3, 10, format12([[0x20, 0x7e]])));
+    expect(() => fontFileFor('Ж', { candidates: [changed] })).toThrow(MissingFontError);
+    await writeFile(
+      changed,
+      sfnt(
+        3,
+        10,
+        format12([
+          [0x20, 0x7e],
+          [0x400, 0x4ff],
+        ]),
+      ),
+    );
+    expect(fontFileFor('Ж', { candidates: [changed] })).toBe(changed);
+  });
+
+  it('names the characters no font has', () => {
+    expect(() => fontFileFor('Жизнь あ', { candidates: candidates() })).toThrow(MissingFontError);
+    try {
+      fontFileFor('Жизнь あ', { candidates: candidates() });
+    } catch (err) {
+      expect((err as MissingFontError).missing).toBe('あ');
+      expect((err as Error).message).toMatch(/MAKEMYCLIP_FALLBACK_FONT/);
+    }
+  });
+});
+
+describe('glyphWidthsOf', () => {
+  it('reads advances in em from hmtx, reusing the last metric past its count', () => {
+    const widths = glyphWidthsOf(paths.metrics as string);
+    expect(widths?.(0x41)).toBeCloseTo(0.6, 6);
+    expect(widths?.(0x42)).toBeCloseTo(0.8, 6);
+    // Glyph 3 is past the 3 metrics, so it reuses the last advance.
+    expect(widths?.(0x43)).toBeCloseTo(0.8, 6);
+    expect(widths?.(0x44)).toBeUndefined();
+  });
+
+  it('re-reads a font file that changed in place', async () => {
+    const changed = join(dir, 'changed-metrics.ttf');
+    const original = sfntTables(metricsTables());
+    const firstSeen = 1_700_000_000;
+    await writeFile(changed, original);
+    await utimes(changed, firstSeen, firstSeen);
+    const first = glyphWidthsOf(changed);
+    expect(first?.(0x41)).toBeCloseTo(0.6, 6);
+    // Same path, a wider advance for A and a second cmap range (so the file
+    // size changes too): the cached widths must be replaced, not reused.
+    const tables: [string, Buffer][] = [
+      [
+        'cmap',
+        cmapTable(
+          format12([
+            [0x41, 0x43],
+            [0x44, 0x44],
+          ]),
+        ),
+      ],
+      ['head', headTable(1000)],
+      ['hhea', hheaTable(3)],
+      ['hmtx', hmtxTable([400, 1000, 800])],
+    ];
+    await writeFile(changed, sfntTables(tables));
+    expect(glyphWidthsOf(changed)?.(0x41)).toBeCloseTo(1, 6);
+    // The original bytes and mtime again: a cache that still held the first
+    // read would hand it back, so getting a fresh lookup proves it was dropped.
+    await writeFile(changed, original);
+    await utimes(changed, firstSeen, firstSeen);
+    expect(glyphWidthsOf(changed)).not.toBe(first);
+  });
+
+  it('reads the first font of a collection', () => {
+    expect(glyphWidthsOf(paths.metricsTtc as string)?.(0x41)).toBeCloseTo(0.6, 6);
+  });
+
+  it('returns null without metrics tables, and for a missing file', () => {
+    expect(glyphWidthsOf(paths.noMetrics as string)).toBeNull();
+    expect(glyphWidthsOf(join(dir, 'missing.ttf'))).toBeNull();
+  });
+});
+
+describe('many-group lookups', () => {
+  // 3,000 ranges of 5 code points: range i is [10i, 10i + 4] with glyphs
+  // from 1 + 5i, like a CJK font's format 12 map at a smaller scale.
+  const ranges: [number, number][] = Array.from({ length: 3000 }, (_, i) => [i * 10, i * 10 + 4]);
+  const glyphIds = parseCmapGlyphIds(cmapTable(format12(ranges)));
+
+  it('finds glyph ids at the first, middle and last range of format 12', () => {
+    expect(glyphIds?.(0)).toBe(1);
+    expect(glyphIds?.(4)).toBe(5);
+    expect(glyphIds?.(15000)).toBe(7501);
+    expect(glyphIds?.(15004)).toBe(7505);
+    expect(glyphIds?.(29990)).toBe(14996);
+    expect(glyphIds?.(29994)).toBe(15000);
+  });
+
+  it('returns 0 between ranges and past the last range of format 12', () => {
+    expect(glyphIds?.(5)).toBe(0);
+    expect(glyphIds?.(15005)).toBe(0);
+    expect(glyphIds?.(29995)).toBe(0);
+    expect(glyphIds?.(0x10ffff)).toBe(0);
+  });
+
+  it('reads coverage off the same many-range map', () => {
+    const covers = parseCmap(cmapTable(format12(ranges)));
+    expect(covers?.(0)).toBe(true);
+    expect(covers?.(29994)).toBe(true);
+    expect(covers?.(29995)).toBe(false);
+    expect(covers?.(0x10ffff)).toBe(false);
+  });
+
+  it('finds glyph ids at the first, middle and last segment of format 4', () => {
+    const ids = parseCmapGlyphIds(cmapTable(format4Many(500)));
+    expect(ids?.(0x100)).toBe(0x101);
+    expect(ids?.(0x105)).toBe(0x106);
+    expect(ids?.(0x100 + 250 * 16)).toBe(0x100 + 250 * 16 + 251);
+    expect(ids?.(0x100 + 499 * 16 + 5)).toBe(0x100 + 499 * 16 + 5 + 500);
+  });
+
+  it('returns 0 between segments and before the first segment of format 4', () => {
+    const ids = parseCmapGlyphIds(cmapTable(format4Many(500)));
+    expect(ids?.(0x61)).toBe(0);
+    expect(ids?.(0x100 + 250 * 16 + 6)).toBe(0);
+    expect(ids?.(0x10000)).toBe(0);
+  });
+});

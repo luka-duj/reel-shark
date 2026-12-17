@@ -1,0 +1,181 @@
+import { execa } from 'execa';
+import { localInputArgs, resolveFfmpeg } from './run.js';
+
+export interface VideoStream {
+  codec: string;
+  width: number;
+  height: number;
+  fps: number;
+  transfer?: string;
+  rotationDeg?: number;
+}
+
+export interface AudioStream {
+  codec: string;
+  sampleRate: number;
+  channels: string;
+}
+
+export interface MediaProbe {
+  durationSec: number;
+  video: VideoStream | null;
+  audio: AudioStream | null;
+}
+
+/**
+ * Decode one video frame and the first half second of audio, from the streams
+ * ffmpeg picks itself, as the full decode did. `-frames:v 1` also ends cover
+ * art, whose single frame would never reach `-t` and keep the audio decoding.
+ */
+const QUICK_DECODE_ARGS = ['-frames:v', '1', '-t', '0.5'];
+
+/**
+ * Probe a media file by invoking ffmpeg with `-f null -` and parsing the
+ * structured stderr output. We use ffmpeg rather than ffprobe because
+ * ffmpeg-static doesn't bundle ffprobe and the maintained ffprobe wrappers
+ * ship stale binaries that drift from our ffmpeg version.
+ *
+ * Everything parsed here comes from the container header. The decode is cut
+ * short: enough for ffmpeg to reject a file with no audio or video stream or
+ * one it can't decode, while the cost stays flat however long the file is.
+ *
+ * LC_ALL=C forces English output so the regexes are stable across user locales.
+ */
+export async function probe(inputPath: string): Promise<MediaProbe> {
+  let { stderr, exitCode } = await decodeForProbe(inputPath, QUICK_DECODE_ARGS);
+
+  // ffmpeg's decode-error limit is a share of the frames read, so damage in
+  // the opening frames can fail the short decode of a file that plays. Before
+  // rejecting a file ffmpeg could open, decode all of it, as probe always did.
+  if (hasFailed(exitCode) && /^Input #0/m.test(stderr)) {
+    ({ stderr, exitCode } = await decodeForProbe(inputPath, []));
+  }
+
+  // ffmpeg exits non-zero when the input is missing, unreadable, has nothing
+  // to decode, or fails to decode. It exits 0 on a valid input even though no
+  // output is written.
+  if (hasFailed(exitCode)) {
+    throw new Error(`ffmpeg probe failed for ${inputPath} (exit ${exitCode}):\n${stderr}`);
+  }
+
+  return parseProbeOutput(stderr);
+}
+
+function decodeForProbe(
+  inputPath: string,
+  limits: string[],
+): Promise<{ stderr: string; exitCode?: number | null }> {
+  return execa(
+    resolveFfmpeg().path,
+    localInputArgs(['-hide_banner', '-i', inputPath, ...limits, '-f', 'null', '-']),
+    {
+      reject: false,
+      timeout: 120_000,
+      env: { ...process.env, LC_ALL: 'C' },
+    },
+  );
+}
+
+function hasFailed(exitCode: number | null | undefined): boolean {
+  return exitCode !== 0 && exitCode !== null;
+}
+
+export function parseProbeOutput(stderr: string): MediaProbe {
+  return {
+    durationSec: parseDuration(stderr),
+    video: parseVideoStream(stderr),
+    audio: parseAudioStream(stderr),
+  };
+}
+
+function parseDuration(stderr: string): number {
+  const m = stderr.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/);
+  if (!m?.[1] || !m[2] || !m[3]) return 0;
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+function parseVideoStream(stderr: string): VideoStream | null {
+  const lines = stderr.split('\n');
+  for (const [index, line] of lines.entries()) {
+    if (!/Stream\s+#\d+:\d+/.test(line) || !/\bVideo:/.test(line)) continue;
+
+    const codec = line.match(/Video:\s+([a-z0-9_]+)/i)?.[1];
+    const dims = line.match(/(\d{2,5})x(\d{2,5})/);
+    // fps appears as "30 fps" or "29.97 fps" — take the first match since
+    // ffmpeg may also print "tbr" with a similar shape but a different keyword.
+    const fps = line.match(/([\d.]+)\s+fps\b/)?.[1];
+
+    if (!codec || !dims?.[1] || !dims[2]) continue;
+
+    let rotationDeg = 0;
+    for (let sideIndex = index + 1; sideIndex < lines.length; sideIndex++) {
+      const sideData = lines[sideIndex];
+      if (!sideData || !/^\s{4}/.test(sideData) || /Stream\s+#/.test(sideData)) break;
+      const rotation = sideData.match(
+        /display\s*matrix:\s*rotation of (-?\d+(?:\.\d+)?) degrees/i,
+      )?.[1];
+      if (rotation !== undefined) rotationDeg = Number(rotation);
+    }
+    return {
+      codec,
+      width: Number(dims[1]),
+      height: Number(dims[2]),
+      fps: fps ? Number(fps) : 0,
+      rotationDeg,
+      ...(/smpte2084|arib-std-b67/.test(line)
+        ? { transfer: line.match(/smpte2084|arib-std-b67/)?.[0] }
+        : {}),
+    };
+  }
+  return null;
+}
+
+/** Recover display rotation in older media registries without decoding the source. */
+export async function probeVideoRotation(inputPath: string): Promise<number> {
+  const { stderr } = await execa(
+    resolveFfmpeg().path,
+    localInputArgs(['-hide_banner', '-i', inputPath]),
+    { reject: false, timeout: 15_000, env: { ...process.env, LC_ALL: 'C' } },
+  );
+  return parseVideoStream(stderr)?.rotationDeg ?? 0;
+}
+
+function parseAudioStream(stderr: string): AudioStream | null {
+  for (const line of stderr.split('\n')) {
+    if (!/Stream\s+#\d+:\d+/.test(line) || !/\bAudio:/.test(line)) continue;
+
+    const codec = line.match(/Audio:\s+([a-z0-9_]+)/i)?.[1];
+    const sampleRate = line.match(/(\d{4,6})\s*Hz/)?.[1];
+    // Channels are always listed right after "<rate> Hz, " so we anchor the
+    // match there. Without the anchor the bare-digit alternative happily eats
+    // the sample rate itself ("48000") and we'd never reach "stereo".
+    const channels = line.match(/\d+\s*Hz,\s*((?:mono|stereo|[\d.]+)(?:\([^)]+\))?)/)?.[1];
+
+    if (!codec) continue;
+
+    return {
+      codec,
+      sampleRate: sampleRate ? Number(sampleRate) : 0,
+      channels: channels ?? 'unknown',
+    };
+  }
+  return null;
+}
+
+/**
+ * The start timecode a camera wrote into a file (`01:00:00:00`, `;` before the
+ * frames for drop-frame), or null when it has none. Reads only the header —
+ * ffmpeg exits 1 for want of an output, which is expected here — so it costs
+ * no decode, unlike `probe`.
+ */
+export async function probeTimecode(inputPath: string): Promise<string | null> {
+  const { stderr } = await execa(resolveFfmpeg().path, ['-hide_banner', '-i', inputPath], {
+    reject: false,
+    env: { ...process.env, LC_ALL: 'C' },
+  });
+  return parseTimecode(stderr);
+}
+
+export function parseTimecode(stderr: string): string | null {
+  return stderr.match(/\btimecode\s*:\s*(\d{2}:\d{2}:\d{2}[:;.]\d{2})/)?.[1] ?? null;
+}

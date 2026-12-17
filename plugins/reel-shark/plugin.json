@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reel-shark",
+  "version": "0.7.0",
+  "description": "Edit local video in Codex or Claude Code. Review cuts, captions and framing before exporting widescreen videos or vertical shorts.",
+  "repository": "https://github.com/luka-duj/reel-shark",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "video-editing",
+    "shorts",
+    "reels",
+    "captions",
+    "landscape",
+    "widescreen",
+    "long-form"
+  ],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "ReelShark",
+        "shortDescription": "Edit standard 16:9 videos and vertical Shorts",
+        "longDescription": "Build local production projects, assemble mixed-source cuts, review the brief and sample, finish dialogue and graphics, and deliver approved revisions."
+      }
+    }
+  },
+  "author": {
+    "name": "Luka Dujmovic",
+    "url": "https://lukadujmovic.com"
+  }
+}

@@ -1,0 +1,12 @@
+[mcp_servers.reel_shark]
+command = 'node'
+args = ['C:\path\to\reel-shark\dist\cli.js', 'mcp']
+tool_timeout_sec = 1800
+
+[mcp_servers.reel_shark.env]
+VIDEO_EDITOR_WORKSPACE = 'C:\path\to\reel-shark\.media'
+# MAKEMYCLIP_FFMPEG_PATH = 'C:\Tools\FFmpeg\bin\ffmpeg.exe'
+# MAKEMYCLIP_WHISPER_PATH = 'C:\Tools\whisper\whisper-cli.exe'
+# MAKEMYCLIP_WHISPER_MODEL = 'C:\Tools\whisper\ggml-base-q5_1.bin'
+# VIDEO_EDITOR_PYTHON = 'C:\Tools\video-env\Scripts\python.exe'
+# VIDEO_EDITOR_YUNET_MODEL = 'C:\Tools\face_detection_yunet_2023mar.onnx'

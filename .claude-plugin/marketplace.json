@@ -1,0 +1,16 @@
+{
+  "name": "reel-shark",
+  "owner": {
+    "name": "Luka Dujmovic"
+  },
+  "plugins": [
+    {
+      "name": "reel-shark",
+      "source": "./plugins/reel-shark",
+      "description": "Edit local video in Codex or Claude Code. Review cuts, captions and framing before exporting widescreen videos or vertical shorts."
+    }
+  ],
+  "metadata": {
+    "description": "Local video production skills for ReelShark by lukadujmovic.com."
+  }
+}

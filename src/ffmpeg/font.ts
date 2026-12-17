@@ -1,0 +1,438 @@
+import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * Pick a font file for text FFmpeg's default font may not cover. drawtext
+ * draws every character from one font and has no per-glyph fallback, so text
+ * outside Latin (Cyrillic, CJK, …) needs a font that has all of its glyphs;
+ * the wrong one draws empty boxes. Fonts come from the system or from
+ * `MAKEMYCLIP_FALLBACK_FONT`; nothing is downloaded. Each candidate's
+ * character map is read once per process and checked against the text.
+ *
+ * Captions ask for a file even for Latin text: each drawtext without one asks
+ * fontconfig for the default font, about a quarter second per caption with a
+ * Homebrew FFmpeg, while a file loads in milliseconds.
+ */
+
+/** Thrown when no available font has every glyph the text needs. */
+export class MissingFontError extends Error {
+  readonly missing: string;
+  constructor(missing: string) {
+    super(
+      `No font on this system has glyphs for "${missing}". Install one that does ` +
+        '(for Chinese, Japanese or Korean, Noto Sans CJK: `sudo apt install fonts-noto-cjk` on ' +
+        'Debian or Ubuntu), or set MAKEMYCLIP_FALLBACK_FONT to a .ttf, .otf or .ttc file that has them.',
+    );
+    this.name = 'MissingFontError';
+    this.missing = missing;
+  }
+}
+
+/** Latin, Latin-1 and general punctuation: what text rendered without a font
+ *  file has always used, so that text keeps FFmpeg's default font. */
+function usesDefaultFont(text: string): boolean {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp > 0xff && (cp < 0x2000 || cp > 0x206f)) return false;
+  }
+  return true;
+}
+
+/** Broad-coverage fonts first, so mixed text lands in one font. */
+function systemFonts(): string[] {
+  switch (process.platform) {
+    case 'darwin':
+      return [
+        '/System/Library/Fonts/Supplemental/Arial.ttf',
+        '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+        '/Library/Fonts/Arial Unicode.ttf',
+        '/System/Library/Fonts/Hiragino Sans GB.ttc',
+        '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc',
+        '/System/Library/Fonts/AppleSDGothicNeo.ttc',
+        '/System/Library/Fonts/Supplemental/Songti.ttc',
+      ];
+    case 'win32': {
+      const dir = join(process.env.WINDIR ?? 'C:\\Windows', 'Fonts');
+      return [
+        'arial.ttf',
+        'segoeui.ttf',
+        'msyh.ttc',
+        'YuGothM.ttc',
+        'malgun.ttf',
+        'simsun.ttc',
+      ].map((f) => join(dir, f));
+    }
+    default:
+      return [
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        '/usr/share/fonts/TTF/DejaVuSans.ttf',
+        '/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf',
+        '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+        '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+        '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc',
+        '/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc',
+        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+      ];
+  }
+}
+
+/** The fonts tried in order: `MAKEMYCLIP_FALLBACK_FONT`, then the system's. */
+export function fallbackFontCandidates(): string[] {
+  const explicit = process.env.MAKEMYCLIP_FALLBACK_FONT;
+  return explicit ? [explicit, ...systemFonts()] : systemFonts();
+}
+
+export interface FontOptions {
+  /** Return a file for Latin text too (when one is installed), not just
+   *  for the text FFmpeg's default font may lack. */
+  always?: boolean;
+  candidates?: string[];
+}
+
+/**
+ * The font file to draw `text` with: the first candidate whose character map
+ * covers every character. Latin text gets undefined (FFmpeg's default font)
+ * unless `always` is set, and falls back to it when no candidate is readable.
+ * Throws `MissingFontError` when no font has the glyphs of other text.
+ */
+export function fontFileFor(text: string, opts: FontOptions = {}): string | undefined {
+  const latin = usesDefaultFont(text);
+  if (latin && !opts.always) return undefined;
+  const candidates = opts.candidates ?? fallbackFontCandidates();
+  const needed = [...new Set(text)]
+    .map((ch) => ch.codePointAt(0) ?? 0)
+    .filter((cp) => cp > 0x20 && !isInvisible(cp));
+  for (const path of candidates) {
+    const covers = coverageOf(path);
+    if (covers && needed.every(covers)) return path;
+  }
+  if (latin) return undefined;
+  const missing = needed.filter((cp) => !candidates.some((p) => coverageOf(p)?.(cp)));
+  throw new MissingFontError(String.fromCodePoint(...missing.slice(0, 12)));
+}
+
+/** Spaces, format characters and variation selectors (the U+FE0F in ♥️) draw
+ *  nothing of their own, so no font needs them. */
+function isInvisible(cp: number): boolean {
+  return /[\p{White_Space}\p{Cf}\p{Variation_Selector}]/u.test(String.fromCodePoint(cp));
+}
+
+type Coverage = (codePoint: number) => boolean;
+
+/** A cached character map, with the file size and mtime it was read from. */
+interface CachedCoverage {
+  size: number;
+  mtimeMs: number;
+  covers: Coverage | null;
+}
+
+const coverageCache = new Map<string, CachedCoverage>();
+
+/**
+ * The font's character map as a lookup, or null when it can't be read. One
+ * entry per path: the size and mtime are recorded with it, and a font that
+ * changed on disk is re-read instead of serving stale tables. A missing file
+ * is looked for again next time, so a font installed while `clip ui` or
+ * `clip mcp` runs is picked up.
+ */
+function coverageOf(path: string): Coverage | null {
+  let size: number;
+  let mtimeMs: number;
+  try {
+    const stat = statSync(path);
+    size = stat.size;
+    mtimeMs = stat.mtimeMs;
+  } catch {
+    return null;
+  }
+  const cached = coverageCache.get(path);
+  if (cached && cached.size === size && cached.mtimeMs === mtimeMs) {
+    return cached.covers;
+  }
+  let covers: Coverage | null;
+  try {
+    covers = readCoverage(path);
+  } catch {
+    covers = null;
+  }
+  coverageCache.set(path, { size, mtimeMs, covers });
+  return covers;
+}
+
+/**
+ * Read the `cmap` of a TrueType/OpenType font, or of the first font in a
+ * collection (.ttc): drawtext opens face 0. Uses the full-Unicode subtable
+ * (format 12) when there is one, else the BMP one (format 4).
+ */
+export function readCoverage(path: string): Coverage | null {
+  const fd = openSync(path, 'r');
+  try {
+    const read = (offset: number, length: number): Buffer => {
+      const buf = Buffer.alloc(length);
+      const n = readSync(fd, buf, 0, length, offset);
+      if (n < length) throw new Error(`Truncated font file: ${path}`);
+      return buf;
+    };
+    let fontOffset = 0;
+    const head = read(0, 12);
+    if (head.toString('latin1', 0, 4) === 'ttcf') fontOffset = read(12, 4).readUInt32BE(0);
+    const numTables = read(fontOffset + 4, 2).readUInt16BE(0);
+    const dir = read(fontOffset + 12, numTables * 16);
+    let cmap: Buffer | null = null;
+    for (let i = 0; i < numTables; i++) {
+      if (dir.toString('latin1', i * 16, i * 16 + 4) === 'cmap') {
+        cmap = read(dir.readUInt32BE(i * 16 + 8), dir.readUInt32BE(i * 16 + 12));
+        break;
+      }
+    }
+    return cmap ? parseCmap(cmap) : null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A glyph's advance width in em, or undefined when the font has no glyph
+ *  for the code point. */
+export type GlyphWidths = (codePoint: number) => number | undefined;
+
+/** A cached advance-width lookup, with the file size and mtime it was read from. */
+interface CachedGlyphWidths {
+  size: number;
+  mtimeMs: number;
+  widths: GlyphWidths | null;
+}
+
+const glyphWidthsCache = new Map<string, CachedGlyphWidths>();
+
+/**
+ * The advance widths of a TrueType/OpenType font, or of the first font in a
+ * collection (.ttc), as a lookup in em — or null when the file can't be read
+ * or has no metrics tables. Advances come from `hmtx` via the `cmap` glyph
+ * ids, divided by the `head` units per em; glyphs past the last `hhea`
+ * metric reuse its advance, as the format specifies.
+ */
+export function glyphWidthsOf(path: string): GlyphWidths | null {
+  let size: number;
+  let mtimeMs: number;
+  try {
+    const stat = statSync(path);
+    size = stat.size;
+    mtimeMs = stat.mtimeMs;
+  } catch {
+    return null;
+  }
+  const cached = glyphWidthsCache.get(path);
+  if (cached && cached.size === size && cached.mtimeMs === mtimeMs) {
+    return cached.widths;
+  }
+  let widths: GlyphWidths | null;
+  try {
+    widths = readGlyphWidths(path);
+  } catch {
+    widths = null;
+  }
+  glyphWidthsCache.set(path, { size, mtimeMs, widths });
+  return widths;
+}
+
+function readGlyphWidths(path: string): GlyphWidths | null {
+  const fd = openSync(path, 'r');
+  try {
+    const read = (offset: number, length: number): Buffer => {
+      const buf = Buffer.alloc(length);
+      const n = readSync(fd, buf, 0, length, offset);
+      if (n < length) throw new Error(`Truncated font file: ${path}`);
+      return buf;
+    };
+    let fontOffset = 0;
+    const head = read(0, 12);
+    if (head.toString('latin1', 0, 4) === 'ttcf') fontOffset = read(12, 4).readUInt32BE(0);
+    const numTables = read(fontOffset + 4, 2).readUInt16BE(0);
+    const dir = read(fontOffset + 12, numTables * 16);
+    const tables = new Map<string, Buffer>();
+    for (let i = 0; i < numTables; i++) {
+      const tag = dir.toString('latin1', i * 16, i * 16 + 4);
+      if (tag === 'cmap' || tag === 'head' || tag === 'hhea' || tag === 'hmtx') {
+        tables.set(tag, read(dir.readUInt32BE(i * 16 + 8), dir.readUInt32BE(i * 16 + 12)));
+      }
+    }
+    const cmap = tables.get('cmap');
+    const headTable = tables.get('head');
+    const hhea = tables.get('hhea');
+    const hmtx = tables.get('hmtx');
+    if (!cmap || !headTable || !hhea || !hmtx) return null;
+    const glyphId = parseCmapGlyphIds(cmap);
+    if (glyphId === null) return null;
+    const unitsPerEm = headTable.readUInt16BE(18);
+    const numMetrics = hhea.readUInt16BE(34);
+    if (unitsPerEm === 0 || numMetrics === 0 || hmtx.length < numMetrics * 4) return null;
+    const lastAdvance = hmtx.readUInt16BE((numMetrics - 1) * 4);
+    // Caption planning re-measures each line as it grows, so the same code
+    // points are looked up again and again; remember them instead of
+    // walking the character map each time.
+    const seen = new Map<number, number | undefined>();
+    return (cp) => {
+      if (seen.has(cp)) return seen.get(cp);
+      const gid = glyphId(cp);
+      if (gid === 0) {
+        seen.set(cp, undefined);
+        return undefined;
+      }
+      const advance = gid < numMetrics ? hmtx.readUInt16BE(gid * 4) : lastAdvance;
+      const em = advance / unitsPerEm;
+      seen.set(cp, em);
+      return em;
+    };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A Unicode subtable of a `cmap` table as a lookup (formats 12 and 4). */
+export function parseCmap(cmap: Buffer): Coverage | null {
+  const sub = unicodeSubtable(cmap);
+  if (sub === null) return null;
+  return sub.format === 12 ? format12(cmap, sub.offset) : format4Lookup(cmap, sub.offset);
+}
+
+/** A code point's glyph id (0 when the font has no glyph for it), or null
+ *  when the `cmap` has no Unicode subtable. */
+export function parseCmapGlyphIds(cmap: Buffer): ((codePoint: number) => number) | null {
+  const sub = unicodeSubtable(cmap);
+  if (sub === null) return null;
+  return sub.format === 12 ? format12Glyphs(cmap, sub.offset) : format4Glyphs(cmap, sub.offset);
+}
+
+/** The Unicode subtable to read: the full-Unicode one (format 12) when there
+ *  is one, else the BMP one (format 4). */
+function unicodeSubtable(cmap: Buffer): { format: 12 | 4; offset: number } | null {
+  const count = cmap.readUInt16BE(2);
+  let format4: number | null = null;
+  for (let i = 0; i < count; i++) {
+    const platform = cmap.readUInt16BE(4 + i * 8);
+    const encoding = cmap.readUInt16BE(6 + i * 8);
+    const offset = cmap.readUInt32BE(8 + i * 8);
+    const isUnicode = platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10));
+    if (!isUnicode) continue;
+    const format = cmap.readUInt16BE(offset);
+    if (format === 12) return { format: 12, offset };
+    if (format === 4 && format4 === null) format4 = offset;
+  }
+  return format4 === null ? null : { format: 4, offset: format4 };
+}
+
+function format12Glyphs(cmap: Buffer, offset: number): (cp: number) => number {
+  const ranges = format12Ranges(cmap, offset);
+  return (cp) => {
+    const range = rangeAtOrAfter(ranges, cp);
+    if (range === undefined || cp < range[0]) return 0;
+    return range[2] + (cp - range[0]);
+  };
+}
+
+function format12(cmap: Buffer, offset: number): Coverage {
+  const ranges = format12Ranges(cmap, offset);
+  return (cp) => {
+    const range = rangeAtOrAfter(ranges, cp);
+    return range !== undefined && cp >= range[0] && range[2] + (cp - range[0]) !== 0;
+  };
+}
+
+/** The first range whose end is at least `cp`, or undefined when every range
+ *  ends before it. Ranges are sorted by start code point, so a binary search
+ *  replaces the scan — a CJK font's format 12 map holds thousands of groups. */
+function rangeAtOrAfter(
+  ranges: [number, number, number][],
+  cp: number,
+): [number, number, number] | undefined {
+  let lo = 0;
+  let hi = ranges.length - 1;
+  let found: [number, number, number] | undefined;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const range = ranges[mid];
+    if (range === undefined) return undefined;
+    if (cp <= range[1]) {
+      found = range;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return found;
+}
+
+/** The [start, end, first glyph] groups of a format 12 subtable. */
+function format12Ranges(cmap: Buffer, offset: number): [number, number, number][] {
+  const groups = cmap.readUInt32BE(offset + 12);
+  const ranges: [number, number, number][] = [];
+  for (let g = 0; g < groups; g++) {
+    const at = offset + 16 + g * 12;
+    ranges.push([cmap.readUInt32BE(at), cmap.readUInt32BE(at + 4), cmap.readUInt32BE(at + 8)]);
+  }
+  return ranges;
+}
+
+function format4Glyphs(cmap: Buffer, offset: number): (cp: number) => number {
+  const segments = cmap.readUInt16BE(offset + 6) / 2;
+  const ends = offset + 14;
+  const starts = ends + segments * 2 + 2;
+  const deltas = starts + segments * 2;
+  const rangeOffsets = deltas + segments * 2;
+  return (cp) => {
+    if (cp > 0xffff) return 0;
+    const s = segmentAtOrAfter(cmap, ends, segments, cp);
+    if (s === -1) return 0;
+    const start = cmap.readUInt16BE(starts + s * 2);
+    if (cp < start) return 0;
+    const delta = cmap.readInt16BE(deltas + s * 2);
+    const rangeOffset = cmap.readUInt16BE(rangeOffsets + s * 2);
+    if (rangeOffset === 0) return (cp + delta) & 0xffff;
+    const at = rangeOffsets + s * 2 + rangeOffset + (cp - start) * 2;
+    if (at + 2 > cmap.length) return 0;
+    const glyph = cmap.readUInt16BE(at);
+    return glyph === 0 ? 0 : (glyph + delta) & 0xffff;
+  };
+}
+
+function format4Lookup(cmap: Buffer, offset: number): Coverage {
+  const segments = cmap.readUInt16BE(offset + 6) / 2;
+  const ends = offset + 14;
+  const starts = ends + segments * 2 + 2;
+  const deltas = starts + segments * 2;
+  const rangeOffsets = deltas + segments * 2;
+  return (cp) => {
+    if (cp > 0xffff) return false;
+    const s = segmentAtOrAfter(cmap, ends, segments, cp);
+    if (s === -1) return false;
+    const start = cmap.readUInt16BE(starts + s * 2);
+    if (cp < start) return false;
+    const delta = cmap.readInt16BE(deltas + s * 2);
+    const rangeOffset = cmap.readUInt16BE(rangeOffsets + s * 2);
+    if (rangeOffset === 0) return ((cp + delta) & 0xffff) !== 0;
+    const at = rangeOffsets + s * 2 + rangeOffset + (cp - start) * 2;
+    if (at + 2 > cmap.length) return false;
+    const glyph = cmap.readUInt16BE(at);
+    return glyph !== 0 && ((glyph + delta) & 0xffff) !== 0;
+  };
+}
+
+/** The first segment whose end code is at least `cp`, or -1 when every
+ *  segment ends before it. Segments are sorted by end code, so a binary
+ *  search replaces the scan. */
+function segmentAtOrAfter(cmap: Buffer, ends: number, segments: number, cp: number): number {
+  let lo = 0;
+  let hi = segments - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cp <= cmap.readUInt16BE(ends + mid * 2)) {
+      found = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return found;
+}

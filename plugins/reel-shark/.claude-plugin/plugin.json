@@ -1,0 +1,11 @@
+{
+  "name": "reel-shark",
+  "version": "0.7.0",
+  "description": "Edit local video in Codex or Claude Code. Review cuts, captions and framing before exporting widescreen videos or vertical shorts.",
+  "author": {
+    "name": "Luka Dujmovic",
+    "url": "https://lukadujmovic.com"
+  },
+  "repository": "https://github.com/luka-duj/reel-shark",
+  "license": "GPL-3.0-only"
+}
