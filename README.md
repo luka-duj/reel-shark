@@ -1,10 +1,14 @@
-![ReelShark. Bro Shark with his coffee, reviewing the timeline. “The intro was great. All three of them.”](art/reel-shark.png)
+![ReelShark. Bro Shark in sunglasses sits in a director’s chair with a clapperboard and coffee above an editing timeline.](art/reel-shark.png)
 
 # ReelShark
 
 Turn a recording into an editable video with **Codex or Claude Code**. Review the cut in a local browser, fix a subtitle or change the framing, then export the revision you approved. The browser and command line work on their own, too.
 
-Developed by [lukadujmovic.com](https://lukadujmovic.com) · [Easy install](docs/easy-install.md) · [Manual setup](docs/install.md) · [First edit](docs/using-the-editor.md) · [Production skills](docs/social-shorts.md) · [How it works](docs/how-it-works.md) · [Changes](CHANGELOG.md)
+Developed by [lukadujmovic.com](https://lukadujmovic.com) · Powered by **Bro Shark**
+
+*Your friendly director. Ruthless with the rough cut.*
+
+[Easy install](docs/easy-install.md) · [Manual setup](docs/install.md) · [First edit](docs/using-the-editor.md) · [Production skills](docs/social-shorts.md) · [How it works](docs/how-it-works.md) · [Changes](CHANGELOG.md)
 
 ## Ask your assistant to install it
 
