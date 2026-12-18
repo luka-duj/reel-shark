@@ -15,28 +15,28 @@
 }
 
 :root {
-  --bg: #15171c; /* app / deepest */
-  --bg-1: #1b1e24; /* panels */
-  --bg-2: #22262e; /* raised: cards, inputs, modal */
-  --bg-3: #2a2f38; /* hover */
-  --track: #101216; /* timeline lane bed (darkest, for clip contrast) */
+  --bg: #0b1714; /* app / deepest */
+  --bg-1: #11241f; /* panels */
+  --bg-2: #19312a; /* raised: cards, inputs, modal */
+  --bg-3: #234038; /* hover */
+  --track: #07110e; /* timeline lane bed (darkest, for clip contrast) */
 
-  --border: #2c313a;
-  --border-2: #3a414c;
+  --border: #2c433b;
+  --border-2: #456257;
 
-  --text: #e9ecf1;
-  --text-2: #aab2bd;
-  --text-3: #6f7884;
+  --text: #f2efe6;
+  --text-2: #bfd0c8;
+  --text-3: #96afa3;
 
-  --accent: #3d8bfd;
-  --accent-hi: #5b9dff;
-  --accent-press: #2f6fe0;
-  --accent-soft: rgba(61, 139, 253, 0.16);
+  --accent: #dcfa54;
+  --accent-hi: #eaff97;
+  --accent-press: #bddc39;
+  --accent-soft: rgba(220, 250, 84, 0.16);
 
   --danger: #ef5350;
   --danger-soft: rgba(239, 83, 80, 0.14);
   --good: #34c759;
-  --playhead: #ff5b5b;
+  --playhead: #ff885d;
   --warn: #f5a623;
 
   --r: 8px;
@@ -44,7 +44,8 @@
   --r-lg: 12px;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --sans: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 }
 
 * {
@@ -57,7 +58,7 @@ body,
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--sans);
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -78,19 +79,20 @@ body,
   align-items: center;
   gap: 1rem;
   padding: 0.6rem 1.1rem;
-  background: linear-gradient(180deg, #1f232b, #1a1d23);
+  background: #061f19;
   border-bottom: 1px solid var(--border);
   font-size: 0.9rem;
   flex: 0 0 auto;
 }
 
 .header h1 span {
-  color: #d6ff42;
+  color: var(--accent);
 }
 
 .header h1 {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 1.45rem;
+  line-height: 1;
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--text);
@@ -154,7 +156,8 @@ body,
 .btn-primary,
 .header-btn {
   background: var(--accent);
-  color: #fff;
+  color: #061f19;
+  font-weight: 600;
 }
 
 .btn-primary:active,
@@ -168,8 +171,8 @@ body,
 }
 
 .btn-primary:disabled {
-  background: #314a6e;
-  color: #9bb4d6;
+  background: #30453d;
+  color: #a7bcad;
   cursor: not-allowed;
 }
 
@@ -206,7 +209,7 @@ body,
 
 .main {
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: clamp(11rem, 22vw, 300px) minmax(0, 1fr);
   overflow: hidden;
   flex: 1 1 auto;
   min-height: 0;
@@ -434,7 +437,7 @@ body,
 .tool-pick-group-label {
   padding: 0.55rem 1.25rem 0.3rem;
   font-size: 0.68rem;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--text-3);
@@ -717,7 +720,7 @@ body,
 
 .timeline-track-label {
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-2);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -993,7 +996,7 @@ body,
 }
 
 .tl-tab.is-current {
-  background: #181b21;
+  background: #10201b;
   border-color: var(--border-2);
   color: var(--text);
 }
@@ -1067,7 +1070,7 @@ body,
 }
 
 .doc-timeline {
-  background: linear-gradient(180deg, #181b21, #141619);
+  background: linear-gradient(180deg, #10201b, #0b1714);
   border-top: 1px solid var(--border-2);
   flex: 0 0 auto;
 }
@@ -1082,7 +1085,7 @@ body,
 
 .doc-tl-title {
   font-size: 0.68rem;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-2);
@@ -1451,7 +1454,7 @@ body,
 
 .ci-section-title {
   font-size: 0.68rem;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--text-3);
@@ -1501,7 +1504,8 @@ body,
 
 .ci-word.is-selected {
   background: var(--accent);
-  color: #fff;
+  color: #061f19;
+  font-weight: 600;
 }
 
 .ci-retake-note {

@@ -76,7 +76,8 @@ export function OpList({
     return (
       <aside className="op-list">
         <div className="empty">
-          No operations yet. Run a tool from the CLI or skill to populate this list.
+          Choose Browse… or drop a file above to get started. Your imports and edits will appear
+          here.
         </div>
       </aside>
     );

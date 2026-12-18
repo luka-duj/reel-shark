@@ -40,9 +40,25 @@ export function Header({
 
   return (
     <header className="header">
-      <h1 title="Developed by lukadujmovic.com">
-        Reel<span>Shark</span>
-      </h1>
+      <div className="studio-brand">
+        <img
+          src="/brand/director-icon.png"
+          width="42"
+          height="42"
+          alt=""
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+          }}
+        />
+        <div>
+          <h1>
+            Reel<span>Shark</span>
+          </h1>
+          <a href="https://lukadujmovic.com" target="_blank" rel="noopener noreferrer">
+            Developed by lukadujmovic.com
+          </a>
+        </div>
+      </div>
       <div className="header-right">
         <span className="meta">
           {totalOps} op{totalOps === 1 ? '' : 's'}

@@ -19,6 +19,7 @@ type FrameState =
  * render per pixel, and a banner surfaces whether the document can render at all.
  */
 export function Viewer({
+  empty,
   timeline,
   atSec,
   rev,
@@ -27,6 +28,7 @@ export function Viewer({
   profile,
   cover,
 }: {
+  empty: boolean;
   timeline: string;
   atSec: number;
   rev: number;
@@ -94,6 +96,7 @@ export function Viewer({
   // until the next one decodes — no blank flash while FFmpeg works.
   const src = withTimeline(`/api/timeline/frame?at=${debouncedAt.toFixed(2)}&rev=${rev}`, timeline);
   useEffect(() => {
+    if (empty) return;
     const controller = new AbortController();
     fetch(src, { signal: controller.signal })
       .then(async (res) => {
@@ -113,7 +116,7 @@ export function Viewer({
         setFrame({ kind: 'error', message: 'Could not reach the renderer.' });
       });
     return () => controller.abort();
-  }, [src]);
+  }, [src, empty]);
 
   // Release the last blob URL on unmount.
   useEffect(
@@ -128,7 +131,18 @@ export function Viewer({
   return (
     <div className="viewer">
       <div className="viewer-stage">
-        {notRenderable ? (
+        {empty ? (
+          <div className="director-slate">
+            <div className="director-portrait" aria-hidden="true" />
+            <div>
+              <p>
+                Powered by <strong>Bro Shark</strong>
+              </p>
+              <h2>Your friendly director.</h2>
+              <span>Ruthless with the rough cut.</span>
+            </div>
+          </div>
+        ) : notRenderable ? (
           <div className="viewer-msg">Not renderable yet — see the reason below.</div>
         ) : frame.kind === 'error' ? (
           <div className="viewer-msg">{frame.message}</div>
@@ -181,7 +195,9 @@ export function Viewer({
             {cover ? 'Cover crop estimate' : 'Phone safe area estimate'}
           </span>
         )}
-        {notRenderable && status ? (
+        {empty ? (
+          <span className="viewer-time">Waiting for the first clip</span>
+        ) : notRenderable && status ? (
           <span className="viewer-blocker" title={status.blockers[0]}>
             ⚠ {status.blockers[0]}
           </span>

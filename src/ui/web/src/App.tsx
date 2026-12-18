@@ -413,6 +413,10 @@ export function App() {
         <OpList entries={session.entries} selectedId={selectedId} onSelect={selectOp} />
         <div className="stage">
           <Viewer
+            empty={
+              !composition.tracks.some((track) => track.clips.length > 0) &&
+              !composition.graphics?.length
+            }
             key={timeline}
             timeline={timeline}
             atSec={playheadSec}

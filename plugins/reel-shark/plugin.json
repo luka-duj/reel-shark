@@ -20,7 +20,10 @@
       "interface": {
         "displayName": "ReelShark",
         "shortDescription": "Edit standard 16:9 videos and vertical Shorts",
-        "longDescription": "Build local production projects, assemble mixed-source cuts, review the brief and sample, finish dialogue and graphics, and deliver approved revisions."
+        "longDescription": "Build local production projects, assemble mixed-source cuts, review the brief and sample, finish dialogue and graphics, and deliver approved revisions.",
+        "brandColor": "#DCFA54",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
       }
     }
   },
