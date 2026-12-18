@@ -1,32 +1,41 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { execa } from 'execa';
 import ffmpegStatic from 'ffmpeg-static';
 import { z } from 'zod';
 import { fontFileFor } from '../ffmpeg/font.js';
-import { FFMPEG_PATH_ENV, parseFilterList, resolveFfmpeg } from '../ffmpeg/run.js';
+import { FFMPEG_PATH_ENV, parseFilterList, resolveFfmpeg, resolveFfprobe } from '../ffmpeg/run.js';
 import { envSetting, isExecutable, isFile } from '../system-binary.js';
 import { WHISPER_MODEL_ENV, WHISPER_PATH_ENV, whisperBinary } from '../transcribe/whisper.js';
 import { getWorkspace } from '../workspace.js';
 
 /**
  * Check that this machine has what the editor needs, and say how to fix what
- * it doesn't. Reads only local state: it runs the resolved FFmpeg and
+ * it doesn't. Reads only local state: it runs the resolved FFmpeg, ffprobe and
  * whisper.cpp, looks at files, and writes one temporary file in the workspace.
  */
 
-export const DoctorInput = z.object({});
+export const DoctorInput = z.object({
+  expectedWorkspace: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Absolute folder copied from the editor header. Compare only. Never switch folders.'),
+});
 
 export type DoctorInputType = z.infer<typeof DoctorInput>;
 
-/** `fail`: the editor can't run. `warn`: a feature is off. `skip`: not checked
+/** `fail`: a required setup or export check failed. `warn`: a feature is off. `skip`: not checked
  *  because a check it depends on failed. */
 export type DoctorStatus = 'ok' | 'warn' | 'fail' | 'skip';
 
 export type DoctorCheckId =
   | 'node'
   | 'ffmpeg'
+  | 'ffprobe'
+  | 'libx264'
+  | 'aac'
   | 'drawtext'
   | 'vidstab'
   | 'workspace'
@@ -106,16 +115,19 @@ export function defaultDoctorDeps(): DoctorDeps {
 }
 
 export async function doctor(
-  _input: DoctorInputType = {},
+  input: DoctorInputType = {},
   deps: DoctorDeps = defaultDoctorDeps(),
 ): Promise<DoctorResult> {
-  const { check: ffmpeg, filters } = await checkFfmpeg(deps);
+  const resolution = resolveFfmpeg({ ...deps, bundled: deps.bundledFfmpeg });
+  const { check: ffmpeg, filters } = await checkFfmpeg(deps, resolution);
   const checks = [
     checkNode(deps.nodeVersion),
     ffmpeg,
+    await checkProbe(deps, resolution.path),
+    ...(await checkEncoders(deps, ffmpeg.status === 'ok' ? resolution.path : null)),
     checkDrawtext(filters),
     checkVidstab(filters),
-    await checkWorkspace(deps),
+    await checkWorkspace(deps, input.expectedWorkspace),
     checkFont(deps),
     await checkWhisper(deps),
     checkWhisperModel(deps),
@@ -157,15 +169,63 @@ function installFfmpegHint(platform: NodeJS.Platform): string {
   return 'on Debian or Ubuntu, `sudo apt install ffmpeg`';
 }
 
+async function checkProbe(deps: DoctorDeps, ffmpeg: string): Promise<DoctorCheck> {
+  const path = resolveFfprobe(ffmpeg, deps);
+  const base = { id: 'ffprobe', label: 'MP4 verification (ffprobe)' } as const;
+  try {
+    const { stdout } = await deps.run(path, ['-version']);
+    if (!/^ffprobe version\s/i.test(stdout)) throw new Error('Unexpected version response');
+    return { ...base, status: 'ok', detail: path };
+  } catch (err) {
+    return {
+      ...base,
+      status: 'fail',
+      detail: `${path}: ${reason(err)}`,
+      fix: 'Install ffprobe beside the selected FFmpeg or on PATH and check ffprobe -version.',
+    };
+  }
+}
+
+async function checkEncoders(deps: DoctorDeps, path: string | null): Promise<DoctorCheck[]> {
+  const required = [
+    { id: 'libx264', label: 'MP4 video (libx264)', type: 'V' },
+    { id: 'aac', label: 'MP4 audio (AAC)', type: 'A' },
+  ] as const;
+  let listing = '';
+  let error = '';
+  if (path) {
+    try {
+      listing = (await deps.run(path, ['-hide_banner', '-encoders'])).stdout;
+    } catch (err) {
+      error = reason(err);
+    }
+  }
+  return required.map(({ id, label, type }): DoctorCheck => {
+    if (!path) return { id, label, status: 'skip', detail: SKIPPED };
+    const found = listing.split(/\r?\n/).some((line) => {
+      const [flags, name] = line.trim().split(/\s+/);
+      return flags?.startsWith(type) && name === id;
+    });
+    if (found) return { id, label, status: 'ok', detail: id };
+    return {
+      id,
+      label,
+      status: 'fail',
+      detail: error || `${path} lacks ${id}`,
+      fix:
+        'Set ' +
+        FFMPEG_PATH_ENV +
+        ' to an FFmpeg build listing ' +
+        id +
+        ' in ffmpeg -hide_banner -encoders.',
+    };
+  });
+}
+
 async function checkFfmpeg(
   deps: DoctorDeps,
+  { path, source }: ReturnType<typeof resolveFfmpeg>,
 ): Promise<{ check: DoctorCheck; filters: Set<string> | null }> {
-  const { path, source } = resolveFfmpeg({
-    env: deps.env,
-    platform: deps.platform,
-    isExecutable: deps.isExecutable,
-    bundled: deps.bundledFfmpeg,
-  });
   const base = { id: 'ffmpeg', label: 'FFmpeg' } as const;
   try {
     const { stdout } = await deps.run(path, ['-hide_banner', '-version']);
@@ -236,9 +296,25 @@ function checkVidstab(filters: Set<string> | null): DoctorCheck {
   };
 }
 
-async function checkWorkspace(deps: DoctorDeps): Promise<DoctorCheck> {
+async function checkWorkspace(deps: DoctorDeps, expected?: string): Promise<DoctorCheck> {
   const base = { id: 'workspace', label: 'Workspace' } as const;
-  const where = envSetting(WORKSPACE_ENV, deps.env) === undefined ? 'default' : WORKSPACE_ENV;
+  const where =
+    envSetting('VIDEO_EDITOR_WORKSPACE', deps.env) !== undefined
+      ? 'VIDEO_EDITOR_WORKSPACE'
+      : envSetting(WORKSPACE_ENV, deps.env) === undefined
+        ? 'default'
+        : WORKSPACE_ENV;
+  if (
+    expected !== undefined &&
+    (!isAbsolute(expected) || relative(deps.workspace, expected) !== '')
+  ) {
+    return {
+      ...base,
+      status: 'fail',
+      detail: `Workspace mismatch. Active folder: ${deps.workspace} (${where})`,
+      fix: 'Confirm the intended absolute folder, set VIDEO_EDITOR_WORKSPACE consistently in the editor and assistant, then restart both and recheck before editing.',
+    };
+  }
   try {
     await deps.probeWritable(deps.workspace);
     return { ...base, status: 'ok', detail: `${deps.workspace} (${where})` };
@@ -247,7 +323,7 @@ async function checkWorkspace(deps: DoctorDeps): Promise<DoctorCheck> {
       ...base,
       status: 'fail',
       detail: `Cannot write to ${deps.workspace} (${where}): ${reason(err)}.`,
-      fix: `Set ${WORKSPACE_ENV} to a folder you can write to; the editor keeps its timeline, imports and exports there.`,
+      fix: `Set VIDEO_EDITOR_WORKSPACE to a folder you can write to; the editor keeps its timeline, imports and exports there.`,
     };
   }
 }

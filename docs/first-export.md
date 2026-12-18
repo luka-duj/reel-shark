@@ -1,4 +1,4 @@
-# First export and release priorities
+# First export and editing controls
 
 ## Try the editor without your own footage
 
@@ -17,25 +17,30 @@ Each run leaves a new folder under `.test-workspace/`. An empty studio after the
 
 For ReelShark, [Studio](../scripts/studio.mjs) defaults to `.media` while the [CLI](../src/workspace.ts) can fall back to a temporary directory. Set `VIDEO_EDITOR_WORKSPACE` to the same absolute folder in both processes and in the agent configuration before editing.
 
-## What to improve before launch
+## First edit controls
 
-These are proposals. The ranking favors getting a new user from setup to a verified export without losing track of their work. Effort estimates assume reuse of the current editor. We have no first-run user measurements yet.
+| Task | What to do |
+| --- | --- |
+| Check MP4 support | Run `pnpm start doctor`. Fix any missing ffprobe, libx264 or AAC check before rendering. The verifier looks beside the selected FFmpeg first and then searches the system. Whisper is optional for timed cuts. |
+| Check the media folder | Choose **Copy path** in the header. If clipboard access is blocked, select the path and copy it manually. Compare it with the folder reported by the assistant before you start. |
+| Preview a copy | Drop files or choose **Browse…**. For multiple files or a single file of at least 100 MiB, review the file count, input bytes and destination before confirming. Cancel to leave the workspace untouched. Allow extra space for exports. |
+| Split the selected clip | Move the playhead inside the clip and press **S** once. The shortcut ignores held keys, text entry, dialogs, busy edits and clip edges. **Ctrl/Cmd+S** still saves a snapshot. |
 
-| Rank | Change and reason | Effort | How to verify |
-| --- | --- | --- | --- |
-| 1 | **Catch missing export tools early.** [Doctor](../src/tools/doctor.ts) checks filters but skips the [export verifier's ffprobe](../src/timeline/run-plan.ts) and MP4 encoders. Reuse the renderer's binary selection and show one fix per missing tool. | Small | Simulate absent ffprobe, libx264 and AAC separately. Each case must flag MP4 export before editing. Missing Whisper alone must still allow a timed cut. |
-| 2 | **Make the active media folder unmistakable.** Add a copyable path beside the [existing header](../src/ui/web/src/components/Header.tsx) and a matching assistant check. Different launch environments can make a saved edit appear missing. | Small | Point the browser and agent at different folders, spot the mismatch, reconnect to the original and recover the same timeline revision without copying files. |
-| 3 | **Show the edit before asking for setup.** Add a short, captioned README demo of one source, a full tutorial and a vertical excerpt. Show a corrected crop and the approved export. | Small | A first-time viewer can identify which timeline changed and find both outputs. Use original or cleared footage and hide local paths. |
-| 4 | **Explain large imports.** The [import area](../src/ui/web/src/components/ImportZone.tsx) says “Importing…” while copying. Show file count, total bytes and destination before a large copy. | Small to medium | Pick two files, cancel before transfer and verify no import. Retry and check the displayed total against both file sizes. Label the total as input size. |
-| 5 | **Speed up repeated splits.** Bind S to the [existing split action](../src/ui/web/src/components/ClipInspector.tsx) and label the button. Reuse the [shortcut guards](../src/ui/web/src/hooks/useKeyboardShortcuts.ts) and ignore repeats and open dialogs. | Small | One keypress creates one split. Holding the key must never add extra cuts. Ignore S during caption entry, while busy and at clip boundaries. |
+To compare folders, ask your assistant the following after replacing the placeholder. A folder path can contain your username. Only share it with a trusted host.
 
-**Suggested cutoff.** Do 1–3 first. Watch three new users try the walkthrough with no coaching. Record time to first playable export, any help needed and whether each can reopen the right edit. Prioritize 4 if copying causes retries and 5 if repeated cutting slows review. Three sessions can reveal obstacles but cannot establish a conversion rate.
+> Run the editor’s doctor tool with expectedWorkspace set to `<copied folder>`. Stop if it differs. Otherwise show my timeline and revision without editing.
 
-## What informed the ranking
+A mismatch leaves both folders in place. Check which folder holds your project, set `VIDEO_EDITOR_WORKSPACE` to that absolute path in both launch environments, restart the editor and assistant connection, then compare again.
+
+## Check the workflow
+
+After building, contributors with Playwright and Chromium available can run `node scripts/verify-first-edit.mjs`. Set `BROWSER_EXECUTABLE` to a compatible browser executable if needed. The test creates isolated folders under `.test-workspace/`, compares assistant connections, cancels and retries an import, and verifies that a single split changes the timeline once. It uses generated media and intercepts clipboard writes.
+
+## What informed these changes
 
 The [video editing directory](https://awesome-repositories.com/f/graphics-multimedia/video-production/video-editing) includes tools with different jobs. These comparisons use project documentation, without benchmarking runtime performance.
 
-- [SharkCut](https://github.com/KyoSharkCode/SharkCut) emphasizes long recordings, proxies and keyboard trimming. Test the smaller import and split changes first. Profile actual playback stalls before adding a proxy cache or GPU-specific pipeline.
+- [SharkCut](https://github.com/KyoSharkCode/SharkCut) emphasizes long recordings, proxies and keyboard trimming. The import confirmation and split shortcut focus on those workflows. Profile actual playback stalls before adding a proxy cache or GPU-specific pipeline.
 - [LosslessCut](https://github.com/mifi/lossless-cut#video-demos) shows concrete workflows on the project page. A quick visual example could explain editable revisions faster than another feature list.
 - [video-use](https://github.com/browser-use/video-use) gives an assistant a setup prompt and a clear output file. Show the path from the brief to the reviewable edit and its verified file.
 - [OpenCut](https://github.com/OpenCut-app/OpenCut#status) describes a rewrite. Treat announced capabilities as plans. A cross-platform rewrite would add release risk without addressing the setup gaps above.

@@ -2,6 +2,8 @@
 
 Use the editor to cut a recording, turn selected speech into captioned shorts, and export an MP4 or an editable timeline handoff. The browser, CLI, Codex and Claude Code operate on the same local media workspace.
 
+See [first edit controls](first-export.md#first-edit-controls) for the workspace check, import confirmation and **S** shortcut.
+
 ## Set up the workspace
 
 | Requirement | Purpose |

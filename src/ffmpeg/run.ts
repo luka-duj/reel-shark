@@ -1,3 +1,4 @@
+import { posix, win32 } from 'node:path';
 import { execa } from 'execa';
 import ffmpegStatic from 'ffmpeg-static';
 import { envSetting, findSystemBinary, isExecutable, type SystemLookup } from '../system-binary.js';
@@ -31,6 +32,17 @@ export function resolveFfmpeg(lookup: FfmpegLookup = {}): FfmpegResolution {
     return { path: bundled, source: 'bundled' };
   }
   return { path: findSystemBinary('ffmpeg', lookup), source: 'system' };
+}
+
+/** Use the companion of the selected FFmpeg when available, then the system probe. */
+export function resolveFfprobe(ffmpeg = resolveFfmpeg().path, lookup: SystemLookup = {}): string {
+  const windows = (lookup.platform ?? process.platform) === 'win32';
+  const paths = windows ? win32 : posix;
+  if (paths.isAbsolute(ffmpeg)) {
+    const sibling = paths.join(paths.dirname(ffmpeg), windows ? 'ffprobe.exe' : 'ffprobe');
+    if ((lookup.isExecutable ?? isExecutable)(sibling)) return sibling;
+  }
+  return findSystemBinary('ffprobe', lookup);
 }
 
 export interface FfmpegResult {

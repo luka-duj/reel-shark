@@ -11,8 +11,12 @@ import {
 } from '../ffmpeg/args/loudnorm.js';
 import { buildPreviewFrameArgs } from '../ffmpeg/args/preview.js';
 import { probe } from '../ffmpeg/probe.js';
-import { filterGraphFileOption, requireDrawtext, resolveFfmpeg, runFfmpeg } from '../ffmpeg/run.js';
-import { findSystemBinary, isExecutable } from '../system-binary.js';
+import {
+  filterGraphFileOption,
+  requireDrawtext,
+  resolveFfprobe,
+  runFfmpeg,
+} from '../ffmpeg/run.js';
 import { getWorkspace, resolveInWorkspace } from '../workspace.js';
 import {
   buildFrameAtPlan,
@@ -73,17 +77,9 @@ const RenderProbe = z.object({
   format: z.object({ duration: z.coerce.number().positive() }),
 });
 
-function ffprobeBinary(): string {
-  const companion = join(
-    dirname(resolveFfmpeg().path),
-    process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe',
-  );
-  return isExecutable(companion) ? companion : findSystemBinary('ffprobe');
-}
-
 async function probeMp4(path: string, decode = false) {
   const { stdout } = await execa(
-    ffprobeBinary(),
+    resolveFfprobe(),
     [
       '-v',
       'error',
@@ -435,7 +431,7 @@ export async function renderCover(
     const staged = join(stage, 'cover.jpg');
     await runPlan(buildFrameAtPlan(comp, { media, dir: stage, output: staged }, comp.coverSec));
     const { stdout } = await execa(
-      ffprobeBinary(),
+      resolveFfprobe(),
       [
         '-v',
         'error',

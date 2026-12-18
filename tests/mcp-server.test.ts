@@ -91,6 +91,9 @@ describe('MCP server', () => {
       expect(checks.map((c) => c.id)).toEqual([
         'node',
         'ffmpeg',
+        'ffprobe',
+        'libx264',
+        'aac',
         'drawtext',
         'vidstab',
         'workspace',
@@ -99,6 +102,15 @@ describe('MCP server', () => {
         'whisper-model',
       ]);
       expect(checks.find((c) => c.id === 'workspace')?.status).toBe('ok');
+      const mismatch = payload(
+        await client.callTool({
+          name: 'doctor',
+          arguments: { expectedWorkspace: join(workspace, 'other') },
+        }),
+      );
+      expect(mismatch.checks).toContainEqual(
+        expect.objectContaining({ id: 'workspace', status: 'fail' }),
+      );
     } finally {
       await close();
     }

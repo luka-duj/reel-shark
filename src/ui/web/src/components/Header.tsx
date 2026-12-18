@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 export function Header({
   totalOps,
+  workspace,
   onNewOp,
   onUndo,
   onSnapshot,
@@ -10,6 +11,7 @@ export function Header({
   safetyLoading,
 }: {
   totalOps: number;
+  workspace: string | undefined;
   onNewOp: () => void;
   onUndo: () => void;
   onSnapshot: () => void;
@@ -17,15 +19,24 @@ export function Header({
   onRestore: (label: string) => void;
   safetyLoading: boolean;
 }) {
-  const [workspace, setWorkspace] = useState<string>('');
+  const [copyState, setCopyState] = useState('Copy path');
   const [snapsOpen, setSnapsOpen] = useState(false);
 
   useEffect(() => {
-    fetch('/api/workspace')
-      .then((r) => r.json() as Promise<{ path: string }>)
-      .then((r) => setWorkspace(r.path))
-      .catch(() => undefined);
-  }, []);
+    if (copyState === 'Copy path') return;
+    const timeout = window.setTimeout(() => setCopyState('Copy path'), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [copyState]);
+
+  async function copyPath() {
+    if (!workspace) return;
+    try {
+      await navigator.clipboard.writeText(workspace);
+      setCopyState('Copied');
+    } catch {
+      setCopyState('Select path to copy');
+    }
+  }
 
   return (
     <header className="header">
@@ -34,8 +45,33 @@ export function Header({
       </h1>
       <div className="header-right">
         <span className="meta">
-          {totalOps} op{totalOps === 1 ? '' : 's'} · {workspace || '...'}
+          {totalOps} op{totalOps === 1 ? '' : 's'}
         </span>
+        <div className="workspace-path">
+          <span>Workspace</span>
+          {workspace ? (
+            <>
+              <input
+                aria-label="Workspace path"
+                readOnly
+                value={workspace}
+                title={workspace}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <button
+                type="button"
+                className="btn-secondary header-btn-secondary"
+                aria-live="polite"
+                onClick={copyPath}
+                title="Copy the folder to compare with your assistant’s workspace"
+              >
+                {copyState}
+              </button>
+            </>
+          ) : (
+            <span>{workspace === undefined ? 'Loading…' : 'Unavailable. Reload the editor.'}</span>
+          )}
+        </div>
         <button
           type="button"
           className="btn-secondary header-btn-secondary"

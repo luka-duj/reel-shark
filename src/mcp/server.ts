@@ -52,7 +52,7 @@ import {
   transcriptSuggestion,
 } from '../timeline/transcript.js';
 import { EditableVerbSchema } from '../timeline/verbs.js';
-import { doctor } from '../tools/doctor.js';
+import { DoctorInput, doctor } from '../tools/doctor.js';
 import { WhisperLanguageSchema } from '../transcribe/whisper.js';
 import {
   type CompositionSummary,
@@ -682,10 +682,11 @@ export function buildMcpServer(): McpServer {
     'doctor',
     {
       title: 'Check the setup',
+      inputSchema: DoctorInput.shape,
       description:
-        'Check that this computer has what the editor needs: Node, FFmpeg and its text and stabilization filters, a writable workspace and a caption font, plus the optional local whisper.cpp and model for transcription. Each problem comes with its fix, and howToSet says where the MAKEMYCLIP_* settings it names are changed. Run it when the user asks whether their setup works, or when a tool fails with a setup error.',
+        'Check that this computer has what the editor needs: Node, ffprobe, FFmpeg with libx264, AAC and its text and stabilization filters, a writable workspace and a caption font, plus the optional local whisper.cpp and model for transcription. Each problem comes with its fix, and howToSet says where the MAKEMYCLIP_* settings it names are changed. Pass expectedWorkspace from Copy path to check the browser folder before editing. Stop on mismatch.',
     },
-    async () => jsonResult(await doctor()),
+    async (input) => jsonResult(await doctor(input)),
   );
 
   return server;

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added [first edit controls](docs/first-export.md#first-edit-controls). Copy the active workspace, check it with your assistant, confirm large or multi-file imports and press **S** to split a selected clip.
+- Setup checks now flag missing ffprobe, libx264 and AAC before MP4 export.
+
 - Added [plain-language installation](docs/easy-install.md) for Codex and Claude Code. Run `pnpm studio` to open the editor with persistent media storage.
 - Added an offline Claude Code test for plugin installation, skill loading, MCP edits and a verified MP4 export.
 - Made FFmpeg test fixtures portable across Windows and Unix. Enabled local speech tests on Windows and corrected stale protocol and path checks.

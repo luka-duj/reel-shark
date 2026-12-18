@@ -11,10 +11,42 @@ import { useImport } from '../hooks/useImport.js';
  * not just on the drop area — matches the "drop anywhere" UX users expect
  * from file-import surfaces.
  */
-export function ImportZone({ onImported }: { onImported: () => void }) {
+export function ImportZone({
+  destination,
+  onImported,
+}: {
+  destination: string | undefined;
+  onImported: () => void;
+}) {
   const { run, loading, error, lastImported } = useImport();
   const [dragActive, setDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  async function importFiles(files: FileList) {
+    if (loading || !destination || !files.length) return;
+    const batch = Array.from(files);
+    const bytes = batch.reduce((total, file) => total + file.size, 0);
+    if (batch.length > 1 || bytes >= 100 * 1024 * 1024) {
+      const details = batch
+        .slice(0, 5)
+        .map((file) => `${file.name} (${file.size.toLocaleString()} bytes)`);
+      if (batch.length > 5) details.push(`… and ${batch.length - 5} more`);
+      const message = [
+        `Copy ${batch.length}${batch.length === 1 ? ' file?' : ' files?'}`,
+        'Input size: ' +
+          bytes.toLocaleString() +
+          ' bytes (' +
+          (bytes / 1024 / 1024).toFixed(1) +
+          ' MiB)',
+        `Destination: ${destination}`,
+        '',
+        ...details,
+      ].join('\n');
+      if (!window.confirm(message)) return;
+    }
+    const result = await run(batch);
+    if (result?.length) onImported();
+  }
 
   function onDragOver(e: DragEvent<HTMLElement>) {
     e.preventDefault();
@@ -30,17 +62,13 @@ export function ImportZone({ onImported }: { onImported: () => void }) {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    const files = e.dataTransfer?.files;
-    if (!files || files.length === 0) return;
-    const result = await run(files);
-    if (result && result.length > 0) onImported();
+    await importFiles(e.dataTransfer.files);
   }
 
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    const result = await run(files);
-    if (result && result.length > 0) onImported();
+    await importFiles(files);
     // Reset so picking the same file twice in a row still triggers change.
     e.target.value = '';
   }
@@ -57,6 +85,12 @@ export function ImportZone({ onImported }: { onImported: () => void }) {
       <div className="import-zone-prompt">
         {loading ? (
           <span>Importing…</span>
+        ) : !destination ? (
+          <span>
+            {destination === undefined
+              ? 'Loading import folder…'
+              : 'Import folder unavailable. Reload the editor.'}
+          </span>
         ) : (
           <>
             <strong>Drop video, audio, or image files here</strong>

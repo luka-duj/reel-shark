@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveFfmpeg } from '../src/ffmpeg/run.js';
+import { resolveFfmpeg, resolveFfprobe } from '../src/ffmpeg/run.js';
 import {
   type DoctorCheck,
   type DoctorCheckId,
@@ -9,6 +9,7 @@ import {
 } from '../src/tools/doctor.js';
 
 const BUNDLED = '/pkg/node_modules/ffmpeg-static/ffmpeg';
+const ENCODERS = ' V....D libx264 H.264\n A..... aac AAC\n';
 const FILTERS = [
   'Filters:',
   ' T.C drawtext          V->V       Draw text on top of video frames using libfreetype library.',
@@ -43,6 +44,8 @@ function deps(overrides: Partial<DoctorDeps> = {}): DoctorDeps & { calls: string
     workspace: '/ws',
     run: async (file, args) => {
       calls.push([file, ...args]);
+      if (file.endsWith('ffprobe')) return { stdout: 'ffprobe version 7.1' };
+      if (args.includes('-encoders')) return { stdout: ENCODERS };
       if (args.includes('-version')) return { stdout: 'ffmpeg version 7.1.1 Copyright (c)\n' };
       if (args.includes('-filters')) return { stdout: FILTERS };
       return { stdout: 'usage: whisper-cli [options] file0 file1 ...\n' };
@@ -98,6 +101,54 @@ describe('resolveFfmpeg', () => {
 });
 
 describe('doctor', () => {
+  it('prefers the companion probe on Windows and falls back to PATH on Unix', () => {
+    expect(
+      resolveFfprobe('C:/bin/ffmpeg.exe', { platform: 'win32', isExecutable: () => true }),
+    ).toBe('C:\\bin\\ffprobe.exe');
+    expect(
+      resolveFfprobe('/opt/bin/ffmpeg', {
+        platform: 'linux',
+        env: { PATH: '/alt' },
+        isExecutable: (p) => p === '/alt/ffprobe',
+      }),
+    ).toBe('/alt/ffprobe');
+  });
+
+  it.each(['ffprobe', 'libx264', 'aac'] as const)(
+    'blocks MP4 when %s alone is missing',
+    async (missing) => {
+      const d = deps();
+      const run = d.run;
+      d.run = async (file, args) => {
+        if (file === 'ffprobe' && missing === file) throw spawnError('ENOENT');
+        if (args.includes('-encoders'))
+          return { stdout: ENCODERS.replace(missing, `${missing}_other`) };
+        return run(file, args);
+      };
+      const result = await doctor({}, d);
+      expect(result.ok).toBe(false);
+      expect(result.checks.filter((c) => c.status === 'fail').map((c) => c.id)).toEqual([missing]);
+      expect(check(result.checks, missing).fix).toContain(missing);
+    },
+  );
+
+  it('does not probe the supplied browser path or switch folders on mismatch', async () => {
+    const d = deps({
+      env: { VIDEO_EDITOR_WORKSPACE: '/ws' },
+      probeWritable: async (path) => {
+        expect(path).toBe('/ws');
+      },
+    });
+    const mismatch = await doctor({ expectedWorkspace: '/other' }, d);
+    expect(check(mismatch.checks, 'workspace')).toMatchObject({
+      status: 'fail',
+      detail: expect.stringContaining('mismatch'),
+    });
+    expect(
+      check((await doctor({ expectedWorkspace: '/ws/' }, d)).checks, 'workspace'),
+    ).toMatchObject({ status: 'ok', detail: '/ws (VIDEO_EDITOR_WORKSPACE)' });
+  });
+
   it('passes every check on a set-up machine, in a stable order', async () => {
     const d = deps();
     const result = await doctor({}, d);
@@ -106,6 +157,9 @@ describe('doctor', () => {
     expect(result.checks.map((c) => [c.id, c.status])).toEqual([
       ['node', 'ok'],
       ['ffmpeg', 'ok'],
+      ['ffprobe', 'ok'],
+      ['libx264', 'ok'],
+      ['aac', 'ok'],
       ['drawtext', 'ok'],
       ['vidstab', 'ok'],
       ['workspace', 'ok'],
@@ -119,6 +173,8 @@ describe('doctor', () => {
     expect(d.calls).toEqual([
       [BUNDLED, '-hide_banner', '-version'],
       [BUNDLED, '-hide_banner', '-filters'],
+      ['ffprobe', '-version'],
+      [BUNDLED, '-hide_banner', '-encoders'],
       ['whisper-cli', '--help'],
     ]);
   });
@@ -205,7 +261,13 @@ describe('doctor', () => {
     );
     expect(check(result.checks, 'whisper-model').detail).toContain('is not set');
     expect(result.howToSet).toContain("MakeMyClip Editor extension's settings");
-    expect(d.calls.map((c) => c[0])).toEqual([homebrew[0], homebrew[0], homebrew[1]]);
+    expect(d.calls.map((c) => c[0])).toEqual([
+      homebrew[0],
+      homebrew[0],
+      'ffprobe',
+      homebrew[0],
+      homebrew[1],
+    ]);
   });
 
   it('tells extension users to install FFmpeg, which the bundle leaves out', async () => {
@@ -233,9 +295,13 @@ describe('doctor', () => {
       {},
       deps({
         run: async (_file, args) => ({
-          stdout: args.includes('-version')
-            ? 'ffmpeg version 6.1 Copyright\n'
-            : ' TSC scale             V->V       Scale the input video size.\n',
+          stdout: args.includes('-encoders')
+            ? ENCODERS
+            : _file === 'ffprobe'
+              ? 'ffprobe version 6.1'
+              : args.includes('-version')
+                ? 'ffmpeg version 6.1 Copyright\n'
+                : ' TSC scale             V->V       Scale the input video size.\n',
         }),
       }),
     );
@@ -269,7 +335,7 @@ describe('doctor', () => {
     expect(check(result.checks, 'workspace')).toMatchObject({
       status: 'fail',
       detail: 'Cannot write to /ro (MAKEMYCLIP_WORKSPACE): permission denied.',
-      fix: expect.stringContaining('MAKEMYCLIP_WORKSPACE'),
+      fix: expect.stringContaining('VIDEO_EDITOR_WORKSPACE'),
     });
   });
 

@@ -232,7 +232,8 @@ export function buildUiApp() {
   });
 
   app.get('/api/workspace', async (c) => {
-    return c.json({ path: getWorkspace() });
+    const path = resolve(getWorkspace());
+    return c.json({ path, imports: resolve(path, 'imports') });
   });
 
   app.get('/api/session', async (c) => {

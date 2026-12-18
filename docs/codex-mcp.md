@@ -4,6 +4,10 @@ For a guided installation, [ask your assistant to set up ReelShark](easy-install
 
 The local MCP server exposes timeline and media tools to Codex through standard input and output. Codex can inspect a timeline, choose edit operations, and ask the editor to export. The editor reads the workspace and runs FFmpeg or optional analysis tools on the machine. You can open the same timelines in the browser to review the result.
 
+## Compare the active workspace
+
+Use **Copy path** in the browser header and pass the absolute path as `expectedWorkspace` to the MCP `doctor` tool. A mismatch fails the workspace check without switching folders. [How to reconnect](first-export.md#first-edit-controls)
+
 ## Register the server
 
 Build the editor and set up the [media workspace](using-the-editor.md#set-up-the-workspace) first. Use either the repository's [example project configuration](../.codex/config.example.toml) with the absolute paths for your checkout, or register the server in your user configuration. Use the same workspace path as the browser.

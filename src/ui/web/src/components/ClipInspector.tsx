@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
 import { clipDuration, clipEndSec, clipLabel } from '../lib/composition.js';
 import type { Verb } from '../lib/verbs.js';
 import type { CameraGrade, Clip, Fit } from '../types.js';
@@ -102,6 +103,8 @@ export function ClipInspector({
   const start = clip.startSec;
   const end = clipEndSec(clip);
   const playheadInside = playheadSec > start && playheadSec < end;
+  const split = () => onApply([{ verb: 'split', clipId: clip.id, atSec: playheadSec }]);
+  useKeyboardShortcuts({ onSplit: busy || !playheadInside ? undefined : split });
 
   return (
     <section className="detail clip-inspector">
@@ -273,9 +276,10 @@ export function ClipInspector({
           type="button"
           className="btn-secondary"
           disabled={busy || !playheadInside}
-          onClick={() => onApply([{ verb: 'split', clipId: clip.id, atSec: playheadSec }])}
+          onClick={split}
+          aria-keyshortcuts="s"
         >
-          Split at playhead
+          Split at playhead <kbd>S</kbd>
         </button>
       </div>
 

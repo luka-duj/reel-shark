@@ -102,7 +102,30 @@ body,
   color: var(--text-3);
 }
 
+.workspace-path {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.workspace-path input {
+  min-width: 0;
+  width: clamp(9rem, 24vw, 32rem);
+  font: 0.78rem var(--mono);
+  color: var(--text);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.3rem;
+  text-overflow: ellipsis;
+}
+
 .header-right {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.5rem;

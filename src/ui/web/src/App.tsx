@@ -39,6 +39,15 @@ type ExportedShort =
 
 export function App() {
   const { session, loading, error, refresh } = useSession();
+  const [workspace, setWorkspace] = useState<{ path: string; imports: string } | null>(null);
+  useEffect(() => {
+    fetch('/api/workspace')
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Workspace unavailable');
+        setWorkspace(await response.json());
+      })
+      .catch(() => setWorkspace({ path: '', imports: '' }));
+  }, []);
   const {
     timelines,
     current: timeline,
@@ -383,6 +392,7 @@ export function App() {
   return (
     <div className="app">
       <Header
+        workspace={workspace?.path}
         totalOps={session.entries.length}
         onNewOp={() => setPickerOpen(true)}
         onUndo={() => void handleUndo()}
@@ -392,7 +402,7 @@ export function App() {
         safetyLoading={safety.loading}
       />
       {safetyError ? <div className="safety-error-bar">{safetyError}</div> : null}
-      <ImportZone onImported={handleImported} />
+      <ImportZone destination={workspace?.imports} onImported={handleImported} />
       <Timeline
         session={session}
         selectedOpId={selectedId}

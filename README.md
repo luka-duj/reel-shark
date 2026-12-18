@@ -22,7 +22,7 @@ Install ReelShark from https://github.com/luka-duj/reel-shark for the assistant 
 
 ## Try a real brief
 
-[Try a generated clip in portrait and landscape](docs/first-export.md) and see the [proposed release improvements](docs/first-export.md#what-to-improve-before-launch).
+[Try a generated clip in portrait and landscape](docs/first-export.md) and learn how to [check your workspace, review imports and split clips](docs/first-export.md#first-edit-controls).
 
 > Keep the full tutorial in 16:9. Make a separate vertical clip where the demo first works. Keep the cursor visible and show me the cut before you export.
 

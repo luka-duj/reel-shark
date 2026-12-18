@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 interface ShortcutHandlers {
+  onSplit?: () => void;
   onUndo?: () => void;
   onSnapshot?: () => void;
   onEscape?: () => void;
@@ -9,6 +10,7 @@ interface ShortcutHandlers {
 
 /**
  * Global keyboard shortcuts:
+ *   - S                 — split the selected clip at the playhead
  *   - ⌘/Ctrl + Z         — undo
  *   - ⌘/Ctrl + S         — snapshot (we intercept the browser's "save page"
  *                          since the page itself has nothing to save)
@@ -42,7 +44,24 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
         return;
       }
 
-      if (isEditable) return;
+      // Scrubbing leaves focus on the playhead. Keep S available there.
+      if (isEditable && !(h.onSplit && target?.matches?.('input.doc-tl-rail'))) return;
+
+      if (
+        h.onSplit &&
+        e.key.toLowerCase() === 's' &&
+        !mod &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !e.repeat &&
+        !e.isComposing &&
+        !e.defaultPrevented &&
+        !document.querySelector('dialog[open], [role="dialog"], [role="menu"]')
+      ) {
+        e.preventDefault();
+        h.onSplit();
+        return;
+      }
 
       if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey && h.onUndo) {
         e.preventDefault();
