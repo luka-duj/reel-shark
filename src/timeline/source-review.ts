@@ -71,14 +71,15 @@ export async function reviewedSource(raw: Transcript, rawId: string) {
   if (!review.rev) return { transcript: raw, review };
   const edits = new Map(review.words.map(({ index, text }) => [index, text]));
   const aliases = new Map(review.names.map(({ speaker, label }) => [speaker, label]));
-  const active: typeof review.turns = [];
+  let active: typeof review.turns = [];
   let turnIndex = 0;
   const words = raw.words.map((word, index) => {
     const midpoint = (word.startSec + word.endSec) / 2;
-    for (let i = active.length - 1; i >= 0; i--)
-      if (active[i]!.end <= midpoint) active.splice(i, 1);
-    while (review.turns[turnIndex] && review.turns[turnIndex]!.start <= midpoint) {
-      const turn = review.turns[turnIndex++]!;
+    active = active.filter((turn) => turn.end > midpoint);
+    while (turnIndex < review.turns.length) {
+      const turn = review.turns[turnIndex];
+      if (!turn || turn.start > midpoint) break;
+      turnIndex++;
       if (turn.end > midpoint) active.push(turn);
     }
     const speakers = [...new Set(active.map(({ speaker }) => aliases.get(speaker) ?? speaker))];

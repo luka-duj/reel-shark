@@ -406,7 +406,7 @@ export function ProductionPanel({
           {previews.length > 0 && (
             <ul className="social-findings">
               {previews.map((result) => (
-                <li key={result.timeline + '/' + result.clipId}>
+                <li key={`${result.timeline}/${result.clipId}`}>
                   {result.reviewPath ? (
                     <a href={result.reviewPath}>
                       {result.timeline} · {result.candidates?.length ?? 0} candidates

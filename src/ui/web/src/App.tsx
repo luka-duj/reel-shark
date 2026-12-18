@@ -289,12 +289,12 @@ export function App() {
         setNotice({
           kind: 'info',
           lines: [
-            ...(json.manifest ? ['Verification: ' + json.manifest] : []),
-            ...(json.srt ? ['SRT: ' + json.srt] : []),
+            ...(json.manifest ? [`Verification: ${json.manifest}`] : []),
+            ...(json.srt ? [`SRT: ${json.srt}`] : []),
             ...(json.cover
-              ? ['Cover: ' + json.cover]
+              ? [`Cover: ${json.cover}`]
               : json.coverSec != null
-                ? ['Cover frame: ' + json.coverSec.toFixed(2) + 's']
+                ? [`Cover frame: ${json.coverSec.toFixed(2)}s`]
                 : []),
           ],
         });

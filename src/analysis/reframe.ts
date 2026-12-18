@@ -39,8 +39,7 @@ export async function suggestFraming(
 ): Promise<FramingSuggestion> {
   const clip = findClip(comp, clipId)?.clip;
   const info = clip?.kind === 'media' ? media.get(clip.mediaId) : undefined;
-  if (!clip || clip.kind !== 'media' || !info)
-    return contain('Select a media clip to suggest a crop.');
+  if (clip?.kind !== 'media' || !info) return contain('Select a media clip to suggest a crop.');
   const start = Math.max(clip.sourceInSec, clip.sourceInSec + startSec - clip.startSec);
   const end = Math.min(clip.sourceOutSec, clip.sourceInSec + endSec - clip.startSec);
   const duration = end - start;

@@ -102,7 +102,7 @@ export async function transcriptSuggestion(
   }
   const source = await stat(info.path);
   const setup = resolveWhisper();
-  const dir = join(getWorkspace(), '.speech-review-' + randomBytes(8).toString('hex'));
+  const dir = join(getWorkspace(), `.speech-review-${randomBytes(8).toString('hex')}`);
   await mkdir(dir);
   try {
     const wav = join(dir, 'speech.wav');
@@ -127,7 +127,7 @@ export async function transcriptSuggestion(
     const current = await stat(info.path);
     if (source.size !== current.size || source.mtimeMs !== current.mtimeMs)
       throw new TranscriptError('The source changed during recognition.');
-    const parsed = parseWhisperJson(JSON.parse(await readFile(outBase + '.json', 'utf8')));
+    const parsed = parseWhisperJson(JSON.parse(await readFile(`${outBase}.json`, 'utf8')));
     const words = parsed.words
       .filter((word) => word.startSec < endSec - startSec)
       .map((word) => ({

@@ -11,7 +11,7 @@ import { AccentSchema } from './shot.js';
 import { socialGuide } from './social-profiles.js';
 
 const KIT_PREFIX = 'brand-kit-';
-const END_ID = KIT_PREFIX + 'end';
+const END_ID = `${KIT_PREFIX}end`;
 const BrandKitSchema = z.object({
   version: z.literal(1),
   logo: z.string().min(1),
@@ -77,7 +77,7 @@ export async function planBrandKit(
   const graphics: Graphic[] = [
     {
       ...common,
-      id: KIT_PREFIX + 'logo',
+      id: `${KIT_PREFIX}logo`,
       startSec: 0,
       durationSec: intro,
       y: top,
@@ -88,7 +88,7 @@ export async function planBrandKit(
     },
     {
       ...common,
-      id: KIT_PREFIX + 'title',
+      id: `${KIT_PREFIX}title`,
       startSec: delay,
       durationSec: intro - delay,
       y: top + logoHeight + 0.013,
@@ -101,7 +101,7 @@ export async function planBrandKit(
   if (duration - intro > 0.05)
     graphics.push({
       ...common,
-      id: KIT_PREFIX + 'mark',
+      id: `${KIT_PREFIX}mark`,
       startSec: intro,
       durationSec: duration - intro,
       y: top,
@@ -148,7 +148,7 @@ export async function planBrandKit(
     });
     graphics.push({
       ...common,
-      id: KIT_PREFIX + 'outro',
+      id: `${KIT_PREFIX}outro`,
       startSec: duration,
       durationSec: 1.2,
       x: 0,

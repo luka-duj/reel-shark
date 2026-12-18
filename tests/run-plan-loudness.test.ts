@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FfmpegPlan } from '../src/timeline/compile.js';
+import { useNodeFfmpeg } from './ffmpeg-fixture.js';
 
 // A stand-in FFmpeg: records each argv, writes "rendered" to a step's output,
 // answers a loudnorm measure with `measure.json` on stderr, and writes
@@ -45,17 +46,18 @@ const block = (inputI: string): string =>
     '\t',
   );
 
-describe.skipIf(process.platform === 'win32')('runPlan loudness pass', () => {
+describe('runPlan loudness pass', () => {
   let dir: string;
   const saved = process.env.MAKEMYCLIP_FFMPEG_PATH;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mmc-loudness-'));
-    const bin = join(dir, 'ffmpeg');
+    const bin = join(dir, 'ffmpeg.cjs');
     await writeFile(bin, FAKE);
     await chmod(bin, 0o755);
     process.env.MAKEMYCLIP_FFMPEG_PATH = bin;
     vi.resetModules();
+    useNodeFfmpeg();
   });
 
   afterEach(async () => {
@@ -97,8 +99,13 @@ describe.skipIf(process.platform === 'win32')('runPlan loudness pass', () => {
     });
     expect(await readFile(join(dir, 'out.mp4'), 'utf8')).toBe('normalized');
     const [, measure, apply] = await calls();
-    expect(measure?.slice(2, 4)).toEqual(['-i', join(dir, 'out.mp4')]);
-    expect(apply?.at(-1)).toMatch(/\/\.loudnorm-[0-9a-f]{8}\.mp4$/);
+    expect(measure?.slice(2, 6)).toEqual([
+      '-protocol_whitelist',
+      'file,pipe',
+      '-i',
+      join(dir, 'out.mp4'),
+    ]);
+    expect(apply?.at(-1)).toMatch(/[\\/]\.loudnorm-[0-9a-f]{8}\.mp4$/);
     // The temp file was renamed over the export, nothing else left behind.
     expect((await readdir(dir)).filter((f) => f.startsWith('.loudnorm-'))).toEqual([]);
   });

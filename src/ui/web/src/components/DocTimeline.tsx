@@ -169,7 +169,7 @@ export function DocTimeline({
             {graphicsLanes.map((items, index) => (
               <div className="doc-tl-lane" key={items[0]?.id}>
                 <div className="doc-tl-lane-label">
-                  <span className="doc-tl-track-id">Graphics{index ? ' ' + (index + 1) : ''}</span>
+                  <span className="doc-tl-track-id">Graphics{index ? ` ${index + 1}` : ''}</span>
                 </div>
                 <div className="doc-tl-clips" style={{ width: laneWidth }}>
                   {items.map((graphic) => (
@@ -181,7 +181,7 @@ export function DocTimeline({
                         left: graphic.startSec * PX_PER_SEC,
                         width: graphic.durationSec * PX_PER_SEC,
                       }}
-                      title={graphic.id + ' · ' + graphic.startSec.toFixed(2) + 's'}
+                      title={`${graphic.id} · ${graphic.startSec.toFixed(2)}s`}
                       onClick={() => onScrub(graphic.startSec)}
                     >
                       <span className="doc-tl-clip-label">{graphic.text ?? graphic.id}</span>

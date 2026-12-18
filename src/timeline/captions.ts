@@ -240,12 +240,14 @@ export async function planCaptions(
       (a, b) => a.startSec - b.startSec,
     );
     if (
-      merged.some(
-        (clip, index) =>
+      merged.some((clip, index) => {
+        const previous = merged[index - 1];
+        return (
           clip.startSec < 0 ||
           (clip.kind === 'text' && clip.durationSec <= 0) ||
-          (index > 0 && clipEndSec(merged[index - 1]!) - clip.startSec > 0.001),
-      )
+          (previous !== undefined && clipEndSec(previous) - clip.startSec > 0.001)
+        );
+      })
     ) {
       throw new CaptionError(
         'Regeneration would overlap or invalidate a confirmed caption. Review the current cue timing first.',

@@ -27,8 +27,7 @@ export function graphicsStep(
     if (atSec !== undefined && (atSec < start || atSec >= end)) continue;
     const clock = atSec === undefined ? 't' : String(atSec);
     const intro = Math.min(0.24, item.durationSec);
-    const opacity =
-      item.entrance === 'none' ? '1' : 'clip((' + clock + '-' + start + ')/' + intro + ',0,1)';
+    const opacity = item.entrance === 'none' ? '1' : `clip((${clock}-${start})/${intro},0,1)`;
     const x = Math.round(comp.width * item.x);
     const horizontal =
       item.entrance === 'slide'
@@ -37,22 +36,20 @@ export function graphicsStep(
     const y = Math.round(comp.height * item.y);
     const w = Math.max(2, 2 * Math.floor((comp.width * item.width) / 2));
     const h = Math.max(2, 2 * Math.floor((comp.height * item.height) / 2));
-    const position = item.entrance === 'rise' ? y + '+20*pow(1-(' + opacity + '),2)' : String(y);
-    const outputLabel = 'graphic' + index;
+    const position = item.entrance === 'rise' ? `${y}+20*pow(1-(${opacity}),2)` : String(y);
+    const outputLabel = `graphic${index}`;
     const window =
-      atSec === undefined
-        ? ':enable=' + quoteFilterArg('gte(t,' + start + ')*lt(t,' + end + ')')
-        : '';
+      atSec === undefined ? `:enable=${quoteFilterArg(`gte(t,${start})*lt(t,${end})`)}` : '';
     if (item.path) {
       args.push('-loop', '1', '-framerate', String(comp.fps), '-i', graphicPng(item.path));
       const alpha =
         atSec === undefined
           ? item.entrance === 'none'
             ? ''
-            : ',fade=t=in:st=' + start + ':d=' + intro + ':alpha=1'
+            : `,fade=t=in:st=${start}:d=${intro}:alpha=1`
           : ',colorchannelmixer=aa=' +
             (item.entrance === 'none' ? 1 : Math.min(1, (atSec - start) / intro));
-      const image = 'asset' + index;
+      const image = `asset${index}`;
       graph.push(
         '[' +
           inputNumber +
@@ -87,7 +84,7 @@ export function graphicsStep(
       );
       inputNumber++;
     } else if (item.text) {
-      const file = resolve(dir, 'graphic-' + tag + '-' + index + '.txt');
+      const file = resolve(dir, `graphic-${tag}-${index}.txt`);
       textFiles.push({ path: file, content: item.text });
       const font = fontFileFor(item.text, { always: true });
       const lines = item.text.split('\n');
@@ -108,7 +105,7 @@ export function graphicsStep(
           upstream +
           ']drawtext=textfile=' +
           quoteFilterArg(file) +
-          (font ? ':fontfile=' + quoteFilterArg(font) : '') +
+          (font ? `:fontfile=${quoteFilterArg(font)}` : '') +
           ':expansion=none:fontsize=' +
           size +
           ':fontcolor=0x' +
@@ -116,9 +113,9 @@ export function graphicsStep(
           ':box=1:boxborderw=10:boxcolor=0x' +
           item.background.slice(1) +
           ':x=' +
-          quoteFilterArg(horizontal + '+12') +
+          quoteFilterArg(`${horizontal}+12`) +
           ':y=' +
-          quoteFilterArg(position + '+12') +
+          quoteFilterArg(`${position}+12`) +
           ':alpha=' +
           quoteFilterArg(opacity) +
           window +
@@ -136,7 +133,7 @@ export function graphicsStep(
       '-filter_complex',
       graph.join(';'),
       '-map',
-      '[' + upstream + ']',
+      `[${upstream}]`,
     );
   else args.push('-map', '0:v:0');
   args.push(

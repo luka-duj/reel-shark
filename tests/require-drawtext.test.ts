@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFilterList } from '../src/ffmpeg/run.js';
 import type { FfmpegPlan } from '../src/timeline/compile.js';
+import { useNodeFfmpeg } from './ffmpeg-fixture.js';
 
 const LIST_ARGS = ['-hide_banner', '-filters'];
 
@@ -33,7 +34,7 @@ describe('parseFilterList', () => {
 // A stand-in FFmpeg that records each argv as a JSON line, prints `filterList`
 // when asked for filters, and otherwise succeeds without writing anything.
 async function installFakeFfmpeg(dir: string, filterList: string): Promise<string> {
-  const bin = join(dir, 'ffmpeg');
+  const bin = join(dir, 'ffmpeg.cjs');
   await writeFile(
     bin,
     [
@@ -48,7 +49,7 @@ async function installFakeFfmpeg(dir: string, filterList: string): Promise<strin
   return bin;
 }
 
-describe.skipIf(process.platform === 'win32')('requireDrawtext', () => {
+describe('requireDrawtext', () => {
   let dir: string;
   const saved = {
     ffmpeg: process.env.MAKEMYCLIP_FFMPEG_PATH,
@@ -60,6 +61,7 @@ describe.skipIf(process.platform === 'win32')('requireDrawtext', () => {
     process.env.MAKEMYCLIP_WORKSPACE = join(dir, 'workspace');
     // run.ts resolves the binary and caches the filter list at module scope.
     vi.resetModules();
+    useNodeFfmpeg();
   });
 
   afterEach(async () => {
@@ -149,6 +151,13 @@ describe.skipIf(process.platform === 'win32')('requireDrawtext', () => {
 
     const [listing, render] = await calls();
     expect(listing).toEqual(LIST_ARGS);
-    expect(render?.slice(0, 4)).toEqual(['-y', '-i', join(process.cwd(), 'in.mp4'), '-vf']);
+    expect(render?.slice(0, 6)).toEqual([
+      '-y',
+      '-protocol_whitelist',
+      'file,pipe',
+      '-i',
+      join(process.cwd(), 'in.mp4'),
+      '-vf',
+    ]);
   });
 });

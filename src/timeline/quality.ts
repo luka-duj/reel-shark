@@ -16,9 +16,11 @@ function luminance(value: string) {
   const named: Record<string, string> = { white: 'ffffff', black: '000000', yellow: 'ffff00' };
   const color = (named[value] ?? value).replace(/^(?:#|0x)/, '');
   if (!/^[\da-f]{6}$/i.test(color)) return undefined;
-  const channels = [0, 2, 4].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
-  const linear = channels.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+  const linear = (offset: number) => {
+    const x = parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(0) + 0.7152 * linear(2) + 0.0722 * linear(4);
 }
 
 export function draftQuality(

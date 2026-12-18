@@ -158,8 +158,8 @@ it('keeps destination rules separate from layout, Content ID, and cadence review
   ).toEqual([]);
   expect(
     repeatedTranscriptPhrases(
-      Array.from({ length: 9 }, (_, i) => ({
-        text: ['Soy', 'un', 'eco'][i % 3]!,
+      'Soy un eco Soy un eco Soy un eco'.split(' ').map((text, i) => ({
+        text,
         startSec: i,
         endSec: i + 1,
       })),
@@ -256,23 +256,26 @@ it.skipIf(process.env.CI !== 'true')(
       const segments = plan.steps.filter((step) => step.label.startsWith('segment'));
       expect(segments).toHaveLength(2);
       expect(segments.map((step) => step.args.join(' ')).join('\n')).not.toContain('afade');
+      const graphic = comp.graphics?.[0];
+      if (!graphic) throw new Error('Missing graphic fixture');
       await expect(
         lowerVerb(
           reviewed,
-          { verb: 'set_graphics', graphics: [{ ...comp.graphics![0]!, path: 'missing.png' }] },
+          { verb: 'set_graphics', graphics: [{ ...graphic, path: 'missing.png' }] },
           context,
         ),
       ).rejects.toThrow(/missing\.png/);
       const report = await renderTimeline(reviewed, media, output, 'main', { subtitles: 'both' });
       expect(report.social?.warnings.some((finding) => finding.code === 'cadence')).toBe(true);
-      expect(await readFile(report.srt!, 'utf8')).toContain('Mañana si');
+      if (!report.srt || !report.cover) throw new Error('Missing SRT or cover');
+      expect(await readFile(report.srt, 'utf8')).toContain('Mañana si');
       const manifest = JSON.parse(await readFile(report.manifest, 'utf8'));
       expect(manifest.verification).toMatchObject({ frames: 90, audioEndSec: 3, fps: 30 });
       expect(manifest.deliveryAudio.integratedLufs).toBeTypeOf('number');
       const preview = join(dir, 'preview.jpg');
       await runPlan(buildFrameAtPlan(reviewed, { dir, media, output: preview }, 0.6));
       expect((await readFile(preview)).subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
-      expect((await readFile(report.cover!)).subarray(0, 3)).toEqual(
+      expect((await readFile(report.cover)).subarray(0, 3)).toEqual(
         Buffer.from([0xff, 0xd8, 0xff]),
       );
     } finally {

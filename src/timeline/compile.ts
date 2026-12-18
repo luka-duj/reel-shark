@@ -508,7 +508,7 @@ function clipChains(
     const fadeOut = Math.min(clip.shot?.dipOutSec ?? 0, duration / 2);
     // Keep the picture fade on its original clock even when previewing part of the shot.
     if ((fadeIn || fadeOut) && elapsed) fx.push(`setpts=PTS+${elapsed}/TB`);
-    const tint = clip.shot?.dipColor ? ':color=' + quoteColor(clip.shot.dipColor, 'Dip color') : '';
+    const tint = clip.shot?.dipColor ? `:color=${quoteColor(clip.shot.dipColor, 'Dip color')}` : '';
     if (fadeIn) fx.push(`fade=t=in:st=0:d=${fadeIn}${tint}`);
     if (fadeOut) fx.push(`fade=t=out:st=${duration - fadeOut}:d=${fadeOut}${tint}`);
     if ((fadeIn || fadeOut) && elapsed) fx.push(`setpts=PTS-${elapsed}/TB`);
@@ -1017,7 +1017,7 @@ export function buildFrameAtPlan(
   const { track } = selectLayers(comp);
   const tag = tagInfix(ctx.tag);
   if (track.transitions.length || track.clips.some((clip) => speedFactor(clip.effects) !== 1)) {
-    const preview = resolve(ctx.dir, 'tl-graphics-preview-' + tag + 'base.mp4');
+    const preview = resolve(ctx.dir, `tl-graphics-preview-${tag}base.mp4`);
     const plan = compileTimeline(comp, { ...ctx, output: preview });
     if (atSec < 0 || atSec >= plan.durationSec)
       throw new CompileError('Frame is outside the rendered timeline.');
@@ -1035,7 +1035,7 @@ export function buildFrameAtPlan(
       ],
     };
   }
-  const base = resolve(ctx.dir, 'tl-graphics-preview-' + tag + 'base.jpg');
+  const base = resolve(ctx.dir, `tl-graphics-preview-${tag}base.jpg`);
   const plan = buildBaseFrameAtPlan(comp, { ...ctx, output: base }, atSec);
   return {
     durationSec: 0,
@@ -1169,7 +1169,7 @@ export function checkExportable(
 export function compileTimeline(comp: Composition, ctx: CompileContext): FfmpegPlan {
   const marker = tagInfix(ctx.tag);
   const mediaOutput = comp.socialProfile
-    ? resolve(ctx.dir, 'tl-before-social-' + marker + 'base.mp4')
+    ? resolve(ctx.dir, `tl-before-social-${marker}base.mp4`)
     : ctx.output;
   const plan = compileGraphics(comp, { ...ctx, output: mediaOutput });
   if (!comp.socialProfile) return plan;
@@ -1214,14 +1214,14 @@ export function compileTimeline(comp: Composition, ctx: CompileContext): FfmpegP
 function compileGraphics(comp: Composition, ctx: CompileContext): FfmpegPlan {
   if (!comp.graphics?.length) return compilePicture(comp, ctx);
   const tag = tagInfix(ctx.tag);
-  const base = resolve(ctx.dir, 'tl-before-graphics-' + tag + 'base.mp4');
+  const base = resolve(ctx.dir, `tl-before-graphics-${tag}base.mp4`);
   const plan = compilePicture(comp, { ...ctx, output: base });
   try {
     const step = graphicsStep(comp, base, ctx.output, ctx.dir, tag);
     step.timing = plan.steps.at(-1)?.timing;
     return { ...plan, output: ctx.output, steps: [...plan.steps, step] };
   } catch (error) {
-    throw new CompileError('Graphics: ' + (error instanceof Error ? error.message : String(error)));
+    throw new CompileError(`Graphics: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

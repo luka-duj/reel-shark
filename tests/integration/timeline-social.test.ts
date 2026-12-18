@@ -81,7 +81,7 @@ it.skipIf(process.env.CI !== 'true')(
         ],
       });
       const stored = await readComposition();
-      const original = stored.tracks[0]!.clips[0];
+      const original = stored.tracks[0]?.clips[0];
       if (original?.kind !== 'media') throw new Error('Missing fixture media');
       await mutateComposition([
         { op: 'addTrack', track: videoTrack({ id: 'captions' }) },
@@ -147,7 +147,7 @@ it.skipIf(process.env.CI !== 'true')(
         output: 'music.mp4',
       });
       const saved = await readComposition();
-      expect(saved.tracks[1]!.clips[0]).toMatchObject({
+      expect(saved.tracks[1]?.clips[0]).toMatchObject({
         text: 'Hoy construimos',
         speechAnchor: { fromIndex: 2, toIndex: 3 },
       });
@@ -275,7 +275,9 @@ it.skipIf(process.env.CI !== 'true')(
         let extended = false;
         for (const [i, candidate] of result.candidates.entries()) {
           const extend = !extended && i < 3 && candidate.range.fromIndex > 0;
-          const from = extend ? words[candidate.range.fromIndex - 1]!.startSec : candidate.startSec;
+          const previous = words[candidate.range.fromIndex - 1];
+          if (extend && !previous) throw new Error('Missing preceding word');
+          const from = extend && previous ? previous.startSec : candidate.startSec;
           const preview = await fetch(
             `${ui.url}/api/timeline/audition/examples?rev=${result.revision}&from=${from}&to=${candidate.endSec}`,
           );

@@ -23,13 +23,17 @@ describe('frame-accurate render verification', () => {
   it('allows one AAC packet but verifies the decoded frame count', () => {
     expect(checkMp4Timing(fixture, expected, 'final MP4', true).frames).toBe(180);
     const changed = structuredClone(fixture);
-    changed.streams[0]!.nb_read_frames = '178';
+    const video = changed.streams[0];
+    if (!video) throw new Error('Missing video stream');
+    video.nb_read_frames = '178';
     expect(() => checkMp4Timing(changed, expected, 'final MP4', true)).toThrow(/178 frames/);
   });
 
   it('identifies the fold and stream when cuts accrue audio drift', () => {
     const drifted = structuredClone(fixture);
-    drifted.streams[1]!.duration = '6.080000';
+    const audio = drifted.streams[1];
+    if (!audio) throw new Error('Missing audio stream');
+    audio.duration = '6.080000';
     drifted.format.duration = 6.08;
     expect(() => checkMp4Timing(drifted, expected, 'fold:cut:3')).toThrow(
       /fold:cut:3.*audio ends at 6.080s/,

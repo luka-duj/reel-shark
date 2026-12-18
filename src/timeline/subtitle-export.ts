@@ -87,16 +87,15 @@ export async function exportSrt(comp: Composition, output: string, translated?: 
   if (!cues.length) throw new Error('Add reviewed speech captions before exporting an SRT.');
   if (translated && translated.length !== cues.length)
     throw new Error('Supply reviewed text for every cue on this revision.');
-  const srt =
-    cues
-      .map((cue, i) =>
-        [
-          i + 1,
-          time(cue.start) + ' --> ' + time(cue.end),
-          (translated?.[i] ?? cue.text).trim().replace(/\r?\n\s*\r?\n/g, '\n'),
-        ].join('\n'),
-      )
-      .join('\n\n') + '\n';
+  const srt = `${cues
+    .map((cue, i) =>
+      [
+        i + 1,
+        `${time(cue.start)} --> ${time(cue.end)}`,
+        (translated?.[i] ?? cue.text).trim().replace(/\r?\n\s*\r?\n/g, '\n'),
+      ].join('\n'),
+    )
+    .join('\n\n')}\n`;
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, srt, { encoding: 'utf8', flag: 'wx' });
   return { output, cues: cues.length, revision: comp.rev };

@@ -38,17 +38,12 @@ describe('buildTransitionArgs', () => {
 
   it('maps both [v] and [a] when hasAudio', () => {
     const args = buildTransitionArgs(base);
-    const mapIndices = args.reduce<number[]>((acc, v, i) => (v === '-map' ? [...acc, i] : acc), []);
-    expect(mapIndices.length).toBe(2);
-    expect(args[mapIndices[0]! + 1]).toBe('[v]');
-    expect(args[mapIndices[1]! + 1]).toBe('[a]');
+    expect(args.filter((_, i) => args[i - 1] === '-map')).toEqual(['[v]', '[a]']);
   });
 
   it('maps only [v] when no audio', () => {
     const args = buildTransitionArgs({ ...base, hasAudio: false });
-    const mapIndices = args.reduce<number[]>((acc, v, i) => (v === '-map' ? [...acc, i] : acc), []);
-    expect(mapIndices.length).toBe(1);
-    expect(args[mapIndices[0]! + 1]).toBe('[v]');
+    expect(args.filter((_, i) => args[i - 1] === '-map')).toEqual(['[v]']);
   });
 
   it('includes audio codec (aac) only when hasAudio', () => {

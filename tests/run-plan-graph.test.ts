@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFfmpegMajor } from '../src/ffmpeg/run.js';
 import { INLINE_GRAPH_MAX, spillLongGraph } from '../src/timeline/run-plan.js';
+import { useNodeFfmpeg } from './ffmpeg-fixture.js';
 
 describe('parseFfmpegMajor', () => {
   it('reads release, tagged and unnamed builds', () => {
@@ -40,13 +41,14 @@ describe('spillLongGraph', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('filterGraphFileOption', () => {
+describe('filterGraphFileOption', () => {
   const saved = process.env.MAKEMYCLIP_FFMPEG_PATH;
   let dir: string;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mmc-graph-option-'));
     vi.resetModules();
+    useNodeFfmpeg();
   });
 
   afterEach(async () => {
@@ -57,10 +59,10 @@ describe.skipIf(process.platform === 'win32')('filterGraphFileOption', () => {
 
   /** A fake FFmpeg printing `version` for -version and `help` for -h full. */
   async function option(version: string, help: string): Promise<string> {
-    const bin = join(dir, 'ffmpeg');
+    const bin = join(dir, 'ffmpeg.cjs');
     await writeFile(
       bin,
-      `#!/bin/sh\nfor a in "$@"; do\n  [ "$a" = -version ] && { echo '${version}'; exit 0; }\n  [ "$a" = full ] && { echo '${help}'; exit 0; }\ndone\n`,
+      `process.stdout.write(process.argv.includes('-version') ? ${JSON.stringify(version)} : ${JSON.stringify(help)})`,
     );
     await chmod(bin, 0o755);
     process.env.MAKEMYCLIP_FFMPEG_PATH = bin;

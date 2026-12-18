@@ -640,8 +640,7 @@ export async function lowerVerb(
     case 'correct_caption': {
       const found = findClip(comp, verb.clipId);
       if (
-        !found ||
-        found.clip.kind !== 'text' ||
+        found?.clip.kind !== 'text' ||
         (!found.clip.speechAnchor &&
           found.track.id !== 'captions' &&
           !found.track.id.startsWith('captions-'))

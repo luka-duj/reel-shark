@@ -3,17 +3,17 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { execa } from 'execa';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runFfmpeg } from '../../src/ffmpeg/run.js';
 import { buildMcpServer } from '../../src/mcp/server.js';
 import { readComposition } from '../../src/timeline/document-store.js';
 import { type Transcript, transcriptIdOf, transcriptPath } from '../../src/timeline/transcript.js';
+import { canSynthesize, speechFixture } from './speech-fixture.js';
 
 // Runs the real whisper.cpp on synthetic speech. Transcription is optional, so
-// this needs a model (MAKEMYCLIP_WHISPER_MODEL) and whisper-cli, and macOS
-// `say` to make the speech without committing an audio fixture.
-const CAN_RUN = Boolean(process.env.MAKEMYCLIP_WHISPER_MODEL) && process.platform === 'darwin';
+// this needs a model (MAKEMYCLIP_WHISPER_MODEL) and whisper-cli, and local speech
+// synthesis to make the speech without committing an audio fixture.
+const CAN_RUN = Boolean(process.env.MAKEMYCLIP_WHISPER_MODEL) && canSynthesize;
 const IS_CI = process.env.CI === 'true';
 
 let workspace: string;
@@ -75,8 +75,10 @@ describe.skipIf(!CAN_RUN)(
   { timeout: 60_000 },
   () => {
     it("returns a trimmed clip's words on the timeline and reuses the transcript", async () => {
-      const speech = join(workspace, 'speech.aiff');
-      await execa('say', ['-o', speech, 'Hello there. This is a short test of the editor.']);
+      const speech = await speechFixture(
+        workspace,
+        'Hello there. This is a short test of the editor.',
+      );
       const talk = join(workspace, 'talk.mp4');
       await runFfmpeg([
         ...[
@@ -97,6 +99,8 @@ describe.skipIf(!CAN_RUN)(
           'yuv420p',
           '-c:a',
           'aac',
+          '-af',
+          'apad',
           '-shortest',
           talk,
         ],

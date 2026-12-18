@@ -60,7 +60,7 @@ export function SocialTools({
   const [entrance, setEntrance] = useState<Graphic['entrance']>('rise');
   const [transitionSec, setTransitionSec] = useState(0);
   const [status, setStatus] = useState('');
-  const url = (s: string) => withTimeline('/api/timeline/' + s, timeline);
+  const url = (s: string) => withTimeline(`/api/timeline/${s}`, timeline);
   useEffect(() => {
     void json<Catalog>('/api/social-profiles')
       .then(setCatalog)
@@ -72,7 +72,7 @@ export function SocialTools({
     if (profile)
       void json<Check>(
         withTimeline(
-          '/api/timeline/social-check?profile=' + encodeURIComponent(profile) + '&rev=' + comp.rev,
+          `/api/timeline/social-check?profile=${encodeURIComponent(profile)}&rev=${comp.rev}`,
           timeline,
         ),
       )
@@ -183,13 +183,13 @@ export function SocialTools({
       {status && <p role="status">{status}</p>}
       {check && (
         <ul className="social-findings">
-          {[...check.blockers, ...check.warnings].map((item) => (
-            <li key={item.code + (item.id ?? '')}>
-              {item.atSec === undefined ? (
-                item.message
+          {[...check.blockers, ...check.warnings].map(({ code, id, atSec, message }) => (
+            <li key={code + (id ?? '')}>
+              {atSec === undefined ? (
+                message
               ) : (
-                <button type="button" onClick={() => onSeek(item.atSec!)}>
-                  {item.atSec.toFixed(2)}s · {item.message}
+                <button type="button" onClick={() => onSeek(atSec)}>
+                  {atSec.toFixed(2)}s · {message}
                 </button>
               )}
             </li>
@@ -257,7 +257,7 @@ export function SocialTools({
         </form>
         {(comp.graphics ?? []).map((item) => (
           <GraphicRow
-            key={item.id + '-' + comp.rev}
+            key={`${item.id}-${comp.rev}`}
             item={item}
             busy={busy}
             onSeek={onSeek}
@@ -283,7 +283,7 @@ export function SocialTools({
                 graphics: [
                   ...(comp.graphics ?? []),
                   {
-                    id: 'callout-' + Date.now(),
+                    id: `callout-${Date.now()}`,
                     text: callout,
                     startSec: playhead,
                     durationSec: 2,
@@ -316,7 +316,7 @@ export function SocialTools({
                 graphics: [
                   ...(comp.graphics ?? []),
                   {
-                    id: 'png-' + Date.now(),
+                    id: `png-${Date.now()}`,
                     path: pngPath,
                     startSec: playhead,
                     durationSec: 2,
@@ -494,7 +494,7 @@ function CueReview({
         </select>
       </label>
       <CueEditor
-        key={cue.id + '-' + comp.rev}
+        key={`${cue.id}-${comp.rev}`}
         comp={comp}
         timeline={timeline}
         cue={cue}

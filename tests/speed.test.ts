@@ -79,14 +79,12 @@ describe('buildSpeedArgs', () => {
 
   it('maps [v] only when no audio', () => {
     const args = buildSpeedArgs({ ...base, hasAudio: false });
-    const maps = args.reduce<number[]>((acc, v, i) => (v === '-map' ? [...acc, i] : acc), []);
-    expect(maps.length).toBe(1);
+    expect(args.filter((_, i) => args[i - 1] === '-map')).toEqual(['[v]']);
   });
 
   it('maps both [v] and [a] with audio', () => {
     const args = buildSpeedArgs(base);
-    const maps = args.reduce<number[]>((acc, v, i) => (v === '-map' ? [...acc, i] : acc), []);
-    expect(maps.length).toBe(2);
+    expect(args.filter((_, i) => args[i - 1] === '-map')).toEqual(['[v]', '[a]']);
   });
 });
 

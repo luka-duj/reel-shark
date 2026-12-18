@@ -14,6 +14,7 @@ import { readComposition } from '../../src/timeline/document-store.js';
 import { buildMediaMap } from '../../src/timeline/media-registry.js';
 import { runPlan } from '../../src/timeline/run-plan.js';
 import type { Transcript } from '../../src/timeline/transcript.js';
+import { canSynthesize, speechFixture } from './speech-fixture.js';
 
 // Captions burned in by real FFmpeg. A font without a glyph draws the same box
 // (or nothing) for every character it lacks, so two different strings of the
@@ -50,6 +51,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   if (saved === undefined) delete process.env.MAKEMYCLIP_WORKSPACE;
   else process.env.MAKEMYCLIP_WORKSPACE = saved;
   await rm(workspace, { recursive: true, force: true });
@@ -250,15 +252,15 @@ const CAN_WHISPER =
   IS_CI &&
   filters.has('drawtext') &&
   Boolean(process.env.MAKEMYCLIP_WHISPER_MODEL) &&
-  process.platform === 'darwin';
+  canSynthesize;
 
 describe.skipIf(!CAN_WHISPER)(
   'captions from real whisper.cpp over MCP',
   { timeout: 90_000 },
   () => {
     it('captions a spoken clip as one undoable edit and exports it', async () => {
-      const speech = join(workspace, 'speech.aiff');
-      await execa('say', ['-o', speech, 'Hello there. This is a short caption test.']);
+      vi.stubEnv('VIDEO_EDITOR_MCP_MEDIA_CONTEXT', '1');
+      const speech = await speechFixture(workspace, 'Hello there. This is a short caption test.');
       const talk = join(workspace, 'talk.mp4');
       await runFfmpeg([
         ...['-hide_banner', '-loglevel', 'error'],
@@ -284,7 +286,10 @@ describe.skipIf(!CAN_WHISPER)(
         );
         expect(transcript.words.length).toBeGreaterThan(3);
 
-        await call('timeline_edit', { verbs: [{ verb: 'caption_speech' }] });
+        await call('timeline_edit', {
+          expectedRevision: (await readComposition()).rev,
+          verbs: [{ verb: 'caption_speech' }],
+        });
         const comp = await readComposition();
         const captions = comp.tracks.find((t) => t.id === 'captions')?.clips ?? [];
         expect(captions.length).toBeGreaterThan(0);
@@ -295,7 +300,9 @@ describe.skipIf(!CAN_WHISPER)(
         const shown = await call('timeline_show', { atSec: (first?.startSec ?? 0) + 0.1 });
         expect(shown.some((c) => c.type === 'image')).toBe(true);
 
-        const exported = json<{ exported?: string; error?: string }>(await call('timeline_export'));
+        const exported = json<{ exported?: string; error?: string }>(
+          await call('timeline_export', { expectedRevision: comp.rev, output: 'captioned.mp4' }),
+        );
         expect(exported.error).toBeUndefined();
         expect((await stat(exported.exported as string)).size).toBeGreaterThan(0);
 

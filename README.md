@@ -4,7 +4,17 @@
 
 Turn a recording into an editable video with **Codex or Claude Code**. Review the cut in a local browser, fix a subtitle or change the framing, then export the revision you approved. The browser and command line work on their own, too.
 
-Developed by [lukadujmovic.com](https://lukadujmovic.com) · [Install](docs/install.md) · [First edit](docs/using-the-editor.md) · [Production skills](docs/social-shorts.md) · [How it works](docs/how-it-works.md) · [Changes](CHANGELOG.md)
+Developed by [lukadujmovic.com](https://lukadujmovic.com) · [Easy install](docs/easy-install.md) · [Manual setup](docs/install.md) · [First edit](docs/using-the-editor.md) · [Production skills](docs/social-shorts.md) · [How it works](docs/how-it-works.md) · [Changes](CHANGELOG.md)
+
+## Ask your assistant to install it
+
+Open Codex or Claude Code **on your computer** and paste this message.
+
+```text
+Install ReelShark from https://github.com/luka-duj/reel-shark for the assistant I’m using. Follow docs/easy-install.md in the repository. Set up the missing essentials, connect the plugin and editing tools, test with a generated clip, then open the editor. Keep my footage private. Ask before changing an existing setup or downloading optional models.
+```
+
+[See the three-step guide](docs/easy-install.md) for what to expect, how to check the connection and what to ask for next. You only need this repository. After setup, ask “Open my ReelShark editor” or run `pnpm studio` in the ReelShark folder.
 
 ## Try a real brief
 

@@ -45,15 +45,15 @@ export function Viewer({
   const guide = destination?.bounds;
   const aspect = width / height;
   const coverAspect = destination?.coverAspect ?? aspect;
-  const cropInsetX = Math.max(0, (1 - coverAspect / aspect) * 50) + '%';
-  const cropInsetY = Math.max(0, (1 - aspect / coverAspect) * 50) + '%';
+  const cropInsetX = `${Math.max(0, (1 - coverAspect / aspect) * 50)}%`;
+  const cropInsetY = `${Math.max(0, (1 - aspect / coverAspect) * 50)}%`;
   useEffect(() => {
     let active = true;
     setDestination(null);
     if (profile)
       void fetch(
         withTimeline(
-          '/api/timeline/social-check?profile=' + encodeURIComponent(profile) + '&rev=' + rev,
+          `/api/timeline/social-check?profile=${encodeURIComponent(profile)}&rev=${rev}`,
           timeline,
         ),
       )
@@ -136,8 +136,8 @@ export function Viewer({
           <div
             className="viewer-image-wrap"
             style={{
-              width: 'min(100%, ' + (38 * width) / height + 'vh)',
-              aspectRatio: width + '/' + height,
+              width: `min(100%, ${(38 * width) / height}vh)`,
+              aspectRatio: `${width}/${height}`,
             }}
           >
             <img
@@ -150,10 +150,10 @@ export function Viewer({
                 className="viewer-safe-guide"
                 aria-hidden="true"
                 style={{
-                  left: guide.left * 100 + '%',
-                  right: guide.right * 100 + '%',
-                  top: guide.top * 100 + '%',
-                  bottom: guide.bottom * 100 + '%',
+                  left: `${guide.left * 100}%`,
+                  right: `${guide.right * 100}%`,
+                  top: `${guide.top * 100}%`,
+                  bottom: `${guide.bottom * 100}%`,
                 }}
               />
             )}

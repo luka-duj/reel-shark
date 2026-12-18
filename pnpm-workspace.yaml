@@ -2,3 +2,7 @@ allowBuilds:
   "@biomejs/biome": true
   esbuild: true
   ffmpeg-static: false
+
+# Avoid GHSA-g7r4-m6w7-qqqr in build-only dependency trees.
+overrides:
+  'esbuild@>=0.27.3 <0.28.1': 0.28.2

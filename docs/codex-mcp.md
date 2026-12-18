@@ -1,5 +1,7 @@
 # Using Codex with the editor
 
+For a guided installation, [ask your assistant to set up ReelShark](easy-install.md).
+
 The local MCP server exposes timeline and media tools to Codex through standard input and output. Codex can inspect a timeline, choose edit operations, and ask the editor to export. The editor reads the workspace and runs FFmpeg or optional analysis tools on the machine. You can open the same timelines in the browser to review the result.
 
 ## Register the server

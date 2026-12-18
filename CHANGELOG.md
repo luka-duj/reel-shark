@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added [plain-language installation](docs/easy-install.md) for Codex and Claude Code. Run `pnpm studio` to open the editor with persistent media storage.
+- Added an offline Claude Code test for plugin installation, skill loading, MCP edits and a verified MP4 export.
+- Made FFmpeg test fixtures portable across Windows and Unix. Enabled local speech tests on Windows and corrected stale protocol and path checks.
+- Isolated tests from the user's current workspace and expanded ignore rules for local footage, settings and sidecars.
+- Resolved 35 lint warnings and updated the build dependency tree to esbuild 0.28.2 for [GHSA-g7r4-m6w7-qqqr](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr).
+
 ## 0.7.0 · Initial ReelShark edition
 
 - Brought the browser editor, CLI, local MCP server and eleven production skills into a single distribution for Codex and Claude Code.

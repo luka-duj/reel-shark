@@ -29,13 +29,13 @@ export function calloutInput(
   const phase = `(${time}/${Math.min(1, span)})`;
   const click = `(between(${phase},0.42,0.52)+between(${phase},0.64,0.74))`;
   const rect = `drawbox=x=iw*${x}:y=ih*${y}:w=iw*${width}:h=ih*${height}`;
-  const accent = '0x' + color.slice(1);
+  const accent = `0x${color.slice(1)}`;
   const boxes = [
     `${rect}:color=black@0.60:t=5:enable=${q(active)}`,
     `${rect}:color=${accent}:t=3:enable=${q(active)}`,
-    `${rect}:color=${accent}@0.28:t=fill:enable=${q(active + '*' + click)}`,
+    `${rect}:color=${accent}@0.28:t=fill:enable=${q(`${active}*${click}`)}`,
   ].join(',');
-  if (!cursor) return input + boxes + ',';
+  if (!cursor) return `${input + boxes},`;
   const ease = `pow(1-clip(${phase}/0.42,0,1),3)`;
   const left = `W*${x + width / 2}+W*${x < 0.5 ? 0.12 : -0.12}*${ease}`;
   const top = `H*${y + height / 2}+H*${y < 0.5 ? 0.15 : -0.15}*${ease}+3*${click}`;

@@ -329,7 +329,7 @@ export async function discoverClipCandidates(
   const checked = CandidateOptionsSchema.parse(options);
   const clip = findClip(comp, transcript.clipId)?.clip;
   const source = clip?.kind === 'media' ? media.get(clip.mediaId) : undefined;
-  if (!clip || clip.kind !== 'media' || !source || transcript.words.length === 0) {
+  if (clip?.kind !== 'media' || !source || transcript.words.length === 0) {
     return { candidates: rankShortCandidates(transcript, checked), coverage: null };
   }
   const sourceDurationSec = Math.max(clip.sourceOutSec, source.durationSec ?? 0);

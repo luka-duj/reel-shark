@@ -165,7 +165,7 @@ export function SoundPanel({ comp, playhead, busy, onApply, onSeek }: Props) {
       </form>
       {(comp.soundCues ?? []).map((cue) => (
         <SoundRow
-          key={cue.id + '-' + comp.rev}
+          key={`${cue.id}-${comp.rev}`}
           cue={cue}
           busy={busy}
           onSeek={onSeek}

@@ -247,7 +247,7 @@ export async function renderTimeline(
     if (preflight?.blockers.length)
       throw new RenderVerificationError(preflight.blockers.map((item) => item.message).join(' '));
     const stagedSrt = join(stage, 'subtitles.srt');
-    const srt = mode === 'burn' ? undefined : output.slice(0, -4) + '.srt';
+    const srt = mode === 'burn' ? undefined : `${output.slice(0, -4)}.srt`;
     // Targets inside the configured workspace may have existing symlink prefixes.
     // Check sidecars through the same confinement policy as the caller.
     if (srt && options.confine) resolveInWorkspace(srt);
@@ -349,7 +349,7 @@ export async function renderTimeline(
     }
     const cover =
       preflight?.cover === 'jpeg' && coverSec != null
-        ? output.slice(0, -4) + '-cover.jpg'
+        ? `${output.slice(0, -4)}-cover.jpg`
         : undefined;
     if (cover && options.confine) resolveInWorkspace(cover);
     if (cover && coverSec != null) {

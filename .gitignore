@@ -29,3 +29,18 @@ coverage/
 *.key
 *.log
 .DS_Store
+
+# Personal exports, transcripts and local agent state
+*.aiff
+*.m4v
+*.m4a
+*.flac
+*.avi
+*.mp4.json
+*.fcpxml
+*.otio
+*.rttm
+*.srt.json
+.claude.json
+.claude.json.*
+.npmrc

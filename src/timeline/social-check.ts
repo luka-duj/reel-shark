@@ -29,13 +29,13 @@ export function socialPreflight(
   if ('maxDuration' in config && duration > config.maxDuration + 1e-6) {
     blockers.push({
       code: 'duration-limit',
-      message: config.label + ' allows up to ' + config.maxDuration + ' seconds for this format.',
+      message: `${config.label} allows up to ${config.maxDuration} seconds for this format.`,
     });
   }
   if ('minDuration' in config && duration < config.minDuration - 1e-6) {
     blockers.push({
       code: 'min-duration',
-      message: config.label + ' desktop uploads need at least ' + config.minDuration + ' seconds.',
+      message: `${config.label} desktop uploads need at least ${config.minDuration} seconds.`,
     });
   }
   if (profile === 'youtube-shorts' && comp.width > comp.height) {
@@ -60,7 +60,7 @@ export function socialPreflight(
   )
     warnings.push({
       code: 'aspect-recommendation',
-      message: config.label + ' recommends ' + config.ratios.join(' or ') + '.',
+      message: `${config.label} recommends ${config.ratios.join(' or ')}.`,
     });
   const changed = [...new Set(sourceRates)].filter(
     (rate) => rate > 0 && Math.abs(rate - comp.fps) > 0.005,
@@ -87,7 +87,7 @@ export function socialPreflight(
         code: 'safe-area-estimate',
         id,
         atSec,
-        message: id + ' crosses the estimated title safe area.',
+        message: `${id} crosses the estimated title safe area.`,
       });
     }
   }

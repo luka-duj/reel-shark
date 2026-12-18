@@ -1,5 +1,7 @@
 # Install ReelShark
 
+Prefer to skip the terminal? [Copy this setup request into Codex or Claude Code](easy-install.md).
+
 [Back to the editor](../README.md) · [Codex](#codex) · [Claude Code](#claude-code) · [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
@@ -17,6 +19,8 @@
 
 Follow [Start the editor](../README.md#start-the-editor). Use a stable checkout location. Keep the terminal in the repository root with `VIDEO_EDITOR_WORKSPACE` set. These examples use absolute paths so the host can start the server from another folder. Change `.media` to your chosen dedicated workspace if needed. Avoid running two agents against the same timeline at once.
 
+After building, `pnpm studio` opens the browser with the checkout’s `.media` folder unless a workspace environment variable overrides it. The plain `pnpm start ui` command needs an explicit workspace to avoid temporary storage.
+
 Run the commands below **in a shell**, choosing your client. The plugin holds workflow instructions and references. The server runs the built editor on your computer. Installing the plugin alone cannot produce a video. Both registrations below are user-level. Review the [security notes](../SECURITY.md) before granting tools access.
 
 ## Codex
@@ -26,7 +30,7 @@ PowerShell, Bash or Zsh
 ```sh
 codex plugin marketplace add .
 codex plugin add reel-shark@reel-shark --json
-codex mcp add reel_shark --env "VIDEO_EDITOR_WORKSPACE=$PWD/.media" -- node "$PWD/dist/cli.js" mcp
+codex mcp add reel_shark --env "VIDEO_EDITOR_WORKSPACE=$PWD/.media" --env VIDEO_EDITOR_MCP_MEDIA_CONTEXT=0 -- node "$PWD/dist/cli.js" mcp
 ```
 
 Check `codex plugin list` and `codex mcp get reel_shark`. Start a new chat. Ask `$reel-shark` to run `doctor` and `timeline_show`. For a model-free test run `node scripts/verify-native-mcp.mjs --exercise` in the checkout with FFmpeg on PATH. It creates a separate generated workspace and exports an MP4 through Codex App Server.
@@ -40,7 +44,7 @@ Run in PowerShell, Bash or Zsh. Use the absolute marketplace path. Some Claude v
 ```sh
 claude plugin marketplace add "$PWD"
 claude plugin install reel-shark@reel-shark
-claude mcp add --scope user --transport stdio reel_shark --env "VIDEO_EDITOR_WORKSPACE=$PWD/.media" -- node "$PWD/dist/cli.js" mcp
+claude mcp add --scope user --transport stdio reel_shark --env "VIDEO_EDITOR_WORKSPACE=$PWD/.media" --env VIDEO_EDITOR_MCP_MEDIA_CONTEXT=0 -- node "$PWD/dist/cli.js" mcp
 claude plugin list
 claude mcp get reel_shark
 ```
@@ -50,6 +54,8 @@ Open Claude Code in a folder you trust. Check `/mcp` for the connected server an
 - Use `/reel-shark:reel-shark` for a complete edit. Ask it to run `doctor` and show `main` first.
 - Use `/reel-shark:shorts-brief` to plan without editing or `/reel-shark:shorts-subtitles` for caption review. Each [skill folder name](../plugins/reel-shark/skills) follows the same prefix.
 - Validate a checkout with `claude plugin validate ./plugins/reel-shark` and `claude plugin validate .`.
+
+For an optional local check with generated footage, run `node scripts/verify-claude.mjs`. See [what the offline test covers](../CONTRIBUTING.md#offline-claude-code-test).
 
 [Claude Code plugins](https://code.claude.com/docs/en/discover-plugins) · [Plugin manifests](https://code.claude.com/docs/en/plugins-reference) · [Claude Code MCP](https://code.claude.com/docs/en/mcp)
 
