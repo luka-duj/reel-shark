@@ -18,6 +18,8 @@ Install ReelShark from https://github.com/luka-duj/reel-shark for the assistant 
 
 ## Try a real brief
 
+[Try a generated clip in portrait and landscape](docs/first-export.md) and see the [proposed release improvements](docs/first-export.md#what-to-improve-before-launch).
+
 > Keep the full tutorial in 16:9. Make a separate vertical clip where the demo first works. Keep the cursor visible and show me the cut before you export.
 
 ReelShark stores both edits as timelines that point back to the original recording. You can compare the excerpt with the surrounding footage, adjust its boundaries and undo changes. Speech-based selection requires local Whisper. You can cut by time without a transcript.
