@@ -24,6 +24,7 @@ For ReelShark, [Studio](../scripts/studio.mjs) defaults to `.media` while the [C
 | Check MP4 support | Run `pnpm start doctor`. Fix any missing ffprobe, libx264 or AAC check before rendering. The verifier looks beside the selected FFmpeg first and then searches the system. Whisper is optional for timed cuts. |
 | Check the media folder | Choose **Copy path** in the header. If clipboard access is blocked, select the path and copy it manually. Compare it with the folder reported by the assistant before you start. |
 | Preview a copy | Drop files or choose **Browse…**. For multiple files or a single file of at least 100 MiB, review the file count, input bytes and destination before confirming. Cancel to leave the workspace untouched. Allow extra space for exports. |
+| Review cuts | Use **Previous cut** and **Next cut** beside the playhead time. With the ruler focused, press **Page Up** or **Page Down** to jump between clip starts and ends across audio and video tracks. Use the arrow keys to step by frame. Jumping keeps your selection and revision. |
 | Split the selected clip | Move the playhead inside the clip and press **S** once. The shortcut ignores held keys, text entry, dialogs, busy edits and clip edges. **Ctrl/Cmd+S** still saves a snapshot. |
 
 To compare folders, ask your assistant the following after replacing the placeholder. A folder path can contain your username. Only share it with a trusted host.
@@ -35,12 +36,3 @@ A mismatch leaves both folders in place. Check which folder holds your project, 
 ## Check the workflow
 
 After building, contributors with Playwright and Chromium available can run `node scripts/verify-first-edit.mjs`. Set `BROWSER_EXECUTABLE` to a compatible browser executable if needed. The test creates isolated folders under `.test-workspace/`, compares assistant connections, cancels and retries an import, and verifies that a single split changes the timeline once. It uses generated media and intercepts clipboard writes.
-
-## What informed these changes
-
-The [video editing directory](https://awesome-repositories.com/f/graphics-multimedia/video-production/video-editing) includes tools with different jobs. These comparisons use project documentation, without benchmarking runtime performance.
-
-- [SharkCut](https://github.com/KyoSharkCode/SharkCut) emphasizes long recordings, proxies and keyboard trimming. The import confirmation and split shortcut focus on those workflows. Profile actual playback stalls before adding a proxy cache or GPU-specific pipeline.
-- [LosslessCut](https://github.com/mifi/lossless-cut#video-demos) shows concrete workflows on the project page. A quick visual example could explain editable revisions faster than another feature list.
-- [video-use](https://github.com/browser-use/video-use) gives an assistant a setup prompt and a clear output file. Show the path from the brief to the reviewable edit and its verified file.
-- [OpenCut](https://github.com/OpenCut-app/OpenCut#status) describes a rewrite. Treat announced capabilities as plans. A cross-platform rewrite would add release risk without addressing the setup gaps above.

@@ -49,22 +49,7 @@ An approved kit can use a workspace-local structure like this, with asset names 
 
 In the CLI, use `timeline social-profiles` to see the catalog and `timeline edit-json` to apply the same verbs as MCP. To deliver a saved draft, use `timeline export exports/example.mp4 --timeline example --revision 12 --profile instagram-reels --subtitles both`, substituting the reviewed revision. Use `--format srt` for captions alone. See the [MCP tool reference](codex-mcp.md#tool-reference).
 
-## Research and selection
-
-The skills use the editor's existing tools. They keep candidate scores as review signals and use paid creative guidance as a source of ideas while checking the actual destination's requirements for delivery.
-
-The comparison focused on documented agent workflows and repositories that address excerpt selection, editorial control, captions, reframing and verification. Priority went to references that fit the existing local editor and let a reviewer revise the cut before rendering. Capabilities below come from the project sources. They were compared for fit with this workflow, with no cross-tool timing or keeper-rate benchmark.
-
-| Source | Best fit | What informed ReelShark |
-| --- | --- | --- |
-| [Chopify agent skill](https://github.com/mehbul/chopify/blob/main/SKILL.md) and [repository](https://github.com/mehbul/chopify) | Closest long-to-shorts workflow. It analyzes recordings, supports editable review and can render selected clips in a batch. | Separate discovery, selection and rendering. Keep the candidate ranges reviewable and produce media only for the chosen drafts. |
-| [MakeMyClip Editor skill](https://github.com/MakeMyClip/editor/blob/main/SKILL.md) and [repository](https://github.com/MakeMyClip/editor) | Strongest fit for this editor's non-destructive timelines, transcript edits, and native `make_short` operation. | Build each excerpt on a named, editable timeline. Keep source word indices tied to the transcript and carry source cuts into the draft. |
-| [Video Editing Skill](https://github.com/social-media-skills/video-editing-skill) | Detailed talking-head cleanup with a reviewable cut plan, retake review, and cut-edge and audio handling. | Review context around proposed cuts, remove redundant speech selectively, and listen for rough transitions. These are editorial checks the current tools support. |
-| [ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) | Tool-backed media inspection, transformations, and delivery verification. | Check the actual export's streams and measurements through our editor's verification report. |
-| [ClipsAI](https://github.com/ClipsAI/clipsai), [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) and [AutoFlip](https://mediapipe.readthedocs.io/en/latest/solutions/autoflip.html) | Technical references for transcript-based clipping, scene boundaries, and saliency-aware framing. | Use scene boundaries as signals. Test the crop through the whole clip and preserve the full picture when a fixed crop loses important content. |
-| [Remotion Agent Skills](https://github.com/remotion-dev/remotion/blob/main/packages/skills/README.md) and [HyperFrames skills](https://github.com/heygen-com/hyperframes/blob/main/docs/guides/skills.mdx) | Good references for custom motion graphics, animated layouts, and template-driven video. | Use when the brief calls for a separate graphics pass. The plugin uses the editor's native titles, captions, covers and panels for its standard workflow. |
-
-### Editorial checks that carry across platforms
+## Editorial checks that carry across platforms
 
 - **An opening and a payoff.** Lead with a clear subject, question, or consequence. Keep enough setup to understand the answer and end after the promised insight. TikTok's Creative Codes teach hook, body and close for ads. Treat this as a structure to test for organic clips, too. [TikTok Creative Codes](https://ads.tiktok.com/business/library/Creative_Codes_ENG.pdf#page=6)
 - **A phone-sized frame.** Use 9:16 for a shared vertical deliverable, then review important text and action against each destination's controls. For demos, keep the relevant UI large enough to read. A portrait crop that obscures a slide or a second speaker is a good reason to test full-picture or stacked framing. [TikTok production and safe space](https://ads.tiktok.com/business/library/Creative_Codes_One_Pager_CA.pdf#page=8) · [University of Zurich social video guide](https://www.kommunikation.uzh.ch/dam/jcr%3Ac9f1ba68-b4af-402f-a3da-89bcb97bf4c6/20250714_Guidlines_Videos_Social_Media_EN.pdf#page=2)

@@ -1,37 +1,20 @@
 # Long-form to shorts production workbench
 
-Research checked December 9, 2026. Scope covers the local ReelShark, the ReelShark plugin, and specialist tools for a human-reviewed production workflow.
-
-## What we took from CapCut
-
-CapCut’s published workflow moves from source and duration selection to several candidate clips, then into a separate editing pass for the cuts, caption style, framing, and export. Its transcript search supports finding a spoken hook or a precise split. Our project workflow uses this sequence with editable source ranges and a sample checkpoint before the batch. CapCut’s product materials describe the interaction. They provide no benchmark for which editor finds the best clips for our material. [CapCut long video to shorts](https://www.capcut.com/tools/long-video-to-shorts) · [CapCut transcript and timeline workflows](https://www.capcut.com/resource/turn-a-long-video-into-a-teaser-ai-selection-or-timeline-editing)
-
-## Tool choices
-
-| Area | Use now | Candidate to evaluate |
-|---|---|---|
-| Speech | Local whisper.cpp for timestamped words. Preserve reviewed source text and import speaker turns from RTTM. | Benchmark WhisperX alignment and pyannote diarization on Spanish, crosstalk, and speaker changes. Check model access, language coverage, runtime, and labeling errors before making either a default. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [WhisperX](https://github.com/m-bain/whisperX) · [pyannote.audio](https://github.com/pyannote/pyannote-audio) |
-| Candidate selection | FFmpeg activity and scene signals, local lexical search and diversity, then Codex judgment on authorized excerpts. Pass the exact timeline and transcript revisions into the edit. | Compare scene recall against PySceneDetect. Score candidate retrieval on human-approved cuts and context errors. Use the same brief, source, and available evidence for both systems. [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) · [Chopify](https://github.com/mehbul/chopify) |
-| Reframing | Use YuNet when configured to suggest a face crop. Use per-shot framing, a full-picture treatment, and stacked panes where appropriate. | Test Light-ASD against labeled panel and podcast footage. A face detector locates faces. Active-speaker detection also needs audio and mouth movement. Measure crop switches, visible proof, and performance on overlapping or off-camera speech. [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) · [Light-ASD](https://github.com/Junhua-Liao/Light-ASD) |
-| Audio and quality | FFmpeg filters handle rumble reduction, denoise, compression, ducking, cue fades, black frames, silence, and loudness. | Evaluate speech-isolation models only when room cleanup is insufficient. Compare speech intelligibility and naturalness at matched loudness with speaker consent. [FFmpeg filters](https://ffmpeg.org/ffmpeg-filters.html) |
-| Graphics and handoff | Use the native graphics track, PNG kits, and transparent overlays for reproducible preview and export. Use existing interchange exports for a second editor. | Evaluate Remotion for approved motion templates that need animation beyond the native entrances. Check its current license and the cost of matching its output in preview and render. [Remotion](https://github.com/remotion-dev/remotion) · [OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO) · [Kdenlive](https://github.com/kdenlive/kdenlive) |
-| Hosted import and posting | Register approved, local workspace copies with optional origin and rights notes. Prepare destination packages for a reviewer. | Add a provider only after selecting the account, permissions, and storage boundary. Posting support varies by provider. TikTok and YouTube have audit or visibility conditions, and Meta's documented publishing flow has hosting requirements. [TikTok Direct Post](https://developers.tiktok.com/docs/en/content-posting-api-get-started) · [YouTube video uploads](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) · [Instagram content publishing](https://developers.facebook.com/documentation/instagram-platform/content-publishing) · [LinkedIn Videos API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api) |
-
 ## What the editor can do
 
-| Brief area | Available workflow | Remaining scope |
-|---|---|---|
-| Import and organize | Import a batch of local video or audio files into named source timelines. Record an origin, rights notes, language, and campaign brief. Run bounded discovery jobs with per-source results and resumable source caching. | Direct URL and cloud connectors, run-in-background jobs, and a persistent processing progress view. |
-| Understand the source | Search transcript terms, review a passage with context, suggest chapters from topic shifts and speech gaps, correct source words, import RTTM turns, and map speaker labels. | Automatic diarization setup, semantic cross-project search, and reviewed chapter naming. |
-| Select clips | Use brief-specific ranking, source evidence, candidate review, and a sample checkpoint. Assemble selected or manual ranges across recordings. | Evaluate ranking and omissions on real footage. A high score is a suggestion for review. |
-| Edit and reframe | Use a separate portrait or wide draft, change fit and zoom per shot, use blurred fill for a full-picture crop, and use an aligned alternate picture while retaining the primary dialogue. | Dynamic tracking of an active speaker, automatic multicamera sync, and simultaneous motion layers from separate recordings. |
-| Captions and accessibility | Correct timing and words, add reviewed speaker labels, check reading speed, overlap, size, contrast, and safe area. Supply reviewed translations as revision-bound SRTs. | Translation approval across languages and a comprehensive accessibility audit. |
-| Branding | Apply approved workspace PNGs and a brand kit. Keep title, callout and outro timing editable. | Reusable richer animation templates and per-kit font management. |
-| Finish | Apply reversible dialogue cleanup, a ducked music bed, and timed sound effects. Check loudness, picture darkness, silence, caption warnings and upscaling. | Separate stems, real-time mix audition, more complex restoration, and systematic checks on sensitive content. |
-| Review and collaborate | Record timestamped notes, approve a sample direction and then approve delivery for a particular draft revision. Track export history. | User accounts, identities and role permissions. The browser and CLI assume a trusted local operator. |
-| Deliver | Export approved MP4, SRT, and destination cover at the reviewed revision. Record titles, copy, visual description, and intended publication time. | Live app previews, a shared calendar, and direct posting or scheduling. |
-| Learn | Record supplied metrics and compare rows by destination, surface, and observation window. Ask Codex to select a single follow-up test. | Provider-specific analytics import and enough real publishing results to calibrate ranking. |
-| Reliability | Keep source and draft revisions, immutable source media, reversible composition edits, and input checks at delivery. Local browser review works with agent media context off. | Multi-user storage, retention policy controls, and resumable background batch execution. |
+| Brief area | Available workflow |
+|---|---|
+| Import and organize | Import a batch of local video or audio files into named source timelines. Record an origin, rights notes, language, and campaign brief. Run bounded discovery jobs with per-source results and resumable source caching. |
+| Understand the source | Search transcript terms, review a passage with context, suggest chapters from topic shifts and speech gaps, correct source words, import RTTM turns, and map speaker labels. |
+| Select clips | Use brief-specific ranking, source evidence, candidate review, and a sample checkpoint. Assemble selected or manual ranges across recordings. |
+| Edit and reframe | Use a separate portrait or wide draft, change fit and zoom per shot, use blurred fill for a full-picture crop, and use an aligned alternate picture while retaining the primary dialogue. |
+| Captions and accessibility | Correct timing and words, add reviewed speaker labels, check reading speed, overlap, size, contrast, and safe area. Supply reviewed translations as revision-bound SRTs. |
+| Branding | Apply approved workspace PNGs and a brand kit. Keep title, callout and outro timing editable. |
+| Finish | Apply reversible dialogue cleanup, a ducked music bed, and timed sound effects. Check loudness, picture darkness, silence, caption warnings and upscaling. |
+| Review and collaborate | Record timestamped notes, approve a sample direction and then approve delivery for a particular draft revision. Track export history. |
+| Deliver | Export approved MP4, SRT, and destination cover at the reviewed revision. Record titles, copy, visual description, and intended publication time. |
+| Learn | Record supplied metrics and compare rows by destination, surface, and observation window. Ask Codex to select a single follow-up test. |
+| Reliability | Keep source and draft revisions, immutable source media, reversible composition edits, and input checks at delivery. Local browser review works with agent media context off. |
 
 ## Run a production
 
@@ -82,4 +65,4 @@ The TypeScript timeline and production schema handle placement, review data and 
 
 ## What may be missing or uncertain
 
-The built-in selection scores are deterministic editorial signals. Codex reasons over the brief and available media evidence. Final judgment depends on someone confirming phrasing, pronunciation, visual proof, and intended audience. Research references are documented candidates for future evaluation. They have not been benchmarked against the editor on a common evaluation set.
+The built-in selection scores are deterministic editorial signals. Codex reasons over the brief and available media evidence. Final judgment depends on someone confirming phrasing, pronunciation, visual proof, and intended audience.

@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { clipDuration, clipEndSec, clipLabel, compositionDuration } from '../lib/composition.js';
+import {
+  adjacentCuts,
+  clipDuration,
+  clipEndSec,
+  clipLabel,
+  compositionDuration,
+} from '../lib/composition.js';
 import { withTimeline } from '../lib/timelines.js';
 import type { Verb } from '../lib/verbs.js';
 import type { Clip, Composition, Graphic, MediaClip } from '../types.js';
@@ -69,6 +75,22 @@ export function DocTimeline({
   }
 
   const innerRef = useRef<HTMLDivElement | null>(null);
+  const { previous, next } = adjacentCuts(composition.tracks, playhead);
+  function jumpTo(edge: number | null) {
+    if (edge === null) return;
+    onScrub(edge);
+    const inner = innerRef.current;
+    const viewport = inner?.parentElement;
+    if (!inner || !viewport) return;
+    const x =
+      inner.getBoundingClientRect().left -
+      viewport.getBoundingClientRect().left +
+      GUTTER +
+      edge * PX_PER_SEC;
+    if (x < GUTTER || x > viewport.clientWidth - 16) {
+      viewport.scrollLeft += x - viewport.clientWidth / 2;
+    }
+  }
 
   // Map a pointer's x to a timeline second, accounting for the lane gutter and the
   // current horizontal scroll, so dragging the playhead or the ruler scrubs to
@@ -107,6 +129,26 @@ export function DocTimeline({
           rev {composition.rev}
         </span>
         <span className="doc-tl-playtime">▶ {playhead.toFixed(2)}s</span>
+        <button
+          type="button"
+          className="btn-secondary doc-tl-histbtn"
+          aria-label="Previous cut"
+          title="Previous cut (Page Up on ruler)"
+          disabled={previous === null}
+          onClick={() => jumpTo(previous)}
+        >
+          |‹
+        </button>
+        <button
+          type="button"
+          className="btn-secondary doc-tl-histbtn"
+          aria-label="Next cut"
+          title="Next cut (Page Down on ruler)"
+          disabled={next === null}
+          onClick={() => jumpTo(next)}
+        >
+          ›|
+        </button>
         <OutputPanel
           composition={composition}
           busy={exporting}
@@ -162,6 +204,13 @@ export function DocTimeline({
                   value={playhead}
                   onChange={(e) => onScrub(Number(e.target.value))}
                   aria-label="Playhead position (seconds)"
+                  aria-keyshortcuts="PageUp PageDown"
+                  onKeyDown={(event) => {
+                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                    if (event.key !== 'PageUp' && event.key !== 'PageDown') return;
+                    event.preventDefault();
+                    jumpTo(event.key === 'PageUp' ? previous : next);
+                  }}
                 />
               </div>
             </div>

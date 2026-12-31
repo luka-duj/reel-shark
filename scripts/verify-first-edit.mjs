@@ -29,7 +29,7 @@ execFileSync(
     '-f',
     'lavfi',
     '-i',
-    'testsrc2=size=320x180:rate=30:duration=5',
+    'testsrc2=size=320x180:rate=30:duration=20',
     '-f',
     'lavfi',
     '-i',
@@ -202,6 +202,28 @@ try {
   await clips.nth(1).waitFor();
   assert.equal(await clips.count(), 2);
   assert.equal(edits, 1);
+  const rail = page.locator('.doc-tl-rail');
+  const metadata = page.locator('.doc-tl-meta');
+  const afterSplit = await metadata.textContent();
+  const scroll = page.locator('.doc-tl-scroll');
+  const previous = page.getByRole('button', { name: 'Previous cut', exact: true });
+  const next = page.getByRole('button', { name: 'Next cut', exact: true });
+  await rail.press('Home');
+  assert.ok(await previous.isDisabled());
+  await next.click();
+  const cut = Number(await rail.inputValue());
+  assert.ok(cut > 0 && cut < 1);
+  await rail.press('PageDown');
+  assert.ok(await next.isDisabled());
+  assert.ok(await scroll.evaluate((element) => element.scrollLeft > 0));
+  await rail.press('PageUp');
+  assert.equal(Number(await rail.inputValue()), cut);
+  assert.equal(await scroll.evaluate((element) => element.scrollLeft), 0);
+  await previous.click();
+  assert.equal(Number(await rail.inputValue()), 0);
+  assert.equal(await metadata.textContent(), afterSplit);
+  assert.equal(edits, 1);
+  console.log('Cut navigation passed without additional edits');
   console.log('Boundary, editable field, dialog, modifiers, repeat, busy and single split passed');
 } finally {
   server.kill();

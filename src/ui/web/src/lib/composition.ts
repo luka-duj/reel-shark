@@ -15,6 +15,23 @@ export function clipEndSec(clip: Clip): number {
   return clip.startSec + clipDuration(clip);
 }
 
+/** Find neighboring document edges without sorting or changing the track order. */
+export function adjacentCuts(tracks: Track[], at: number) {
+  let previous: number | null = null;
+  let next: number | null = null;
+  // Source window subtraction can leave a tiny difference at a shared cut.
+  const epsilon = 1e-7;
+  for (const track of tracks) {
+    for (const clip of track.clips) {
+      for (const edge of [0, clip.startSec, clipEndSec(clip)]) {
+        if (edge < at - epsilon && (previous === null || edge > previous)) previous = edge;
+        if (edge > at + epsilon && (next === null || edge < next)) next = edge;
+      }
+    }
+  }
+  return { previous, next };
+}
+
 /** Latest clip end across all tracks — the composition's overall length. */
 export function compositionDuration(comp: Composition): number {
   let end = 0;
