@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { productionRequest } from '../lib/production.js';
+import type { NoteReview, ReviewNote } from '../lib/review-notes.js';
+import { ReviewNotes } from './ReviewNotes.js';
 
 type Rights = 'pending' | 'cleared' | 'restricted';
 type Project = {
@@ -16,7 +18,8 @@ type Project = {
     rights: Rights;
     handoff?: { profile: string };
     approval?: { revision: number; reviewer: string };
-    notes: { id: string; revision: number; atSec: number; text: string; open: boolean }[];
+    notes: ReviewNote[];
+    noteReviews?: NoteReview[];
   }[];
 };
 type Finding = { message: string; code: string; atSec?: number };
@@ -35,6 +38,10 @@ type ShotCheck = {
   }[];
 };
 type ReviewPlayback = {
+  width: number;
+  height: number;
+  proxy: boolean;
+  cached: boolean;
   timeline: string;
   revision: number;
   fromSec: number;
@@ -51,6 +58,7 @@ type Preview = {
 };
 
 export function ProductionPanel({
+  proxy,
   timeline,
   rev,
   duration,
@@ -59,6 +67,7 @@ export function ProductionPanel({
   profile,
   onSeek,
 }: {
+  proxy: boolean;
   timeline: string;
   rev: number;
   duration: number;
@@ -119,6 +128,7 @@ export function ProductionPanel({
         timeline,
         ...(await productionRequest<Omit<ReviewPlayback, 'timeline'>>({
           action: 'review_preview',
+          proxy,
           timeline,
           expectedRevision: rev,
           fromSec,
@@ -204,8 +214,9 @@ export function ProductionPanel({
             aria-label="Draft review playback"
           />
           <p className="form-hint">
-            {playback.fromSec.toFixed(2)}–{playback.toSec.toFixed(2)}s · Draft mix before final
-            loudness normalization
+            {playback.proxy ? 'Proxy' : 'Full size'} · {dimensions(playback)}
+            {playback.cached ? ' · Cached' : ''} · {playback.fromSec.toFixed(2)}–
+            {playback.toSec.toFixed(2)}s · Draft mix before final loudness normalization
           </p>
         </div>
       )}
@@ -456,6 +467,7 @@ export function ProductionPanel({
                     busy ||
                     !reviewer.trim() ||
                     draft.decision !== 'keep' ||
+                    draft.notes.some((item) => item.open) ||
                     draft.rights !== 'cleared'
                   }
                   onClick={() =>
@@ -503,34 +515,22 @@ export function ProductionPanel({
                   Add review note
                 </button>
               </form>
-              <ul className="social-findings">
-                {draft.notes.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" onClick={() => onSeek(item.atSec)}>
-                      {item.atSec.toFixed(2)}s
-                    </button>{' '}
-                    {item.text}
-                    {item.revision !== rev && ` (revision ${item.revision})`}{' '}
-                    {item.open && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          run(() =>
-                            mutate({
-                              action: 'resolve_comment',
-                              timeline,
-                              id: item.id,
-                            }),
-                          )
-                        }
-                      >
-                        Resolve
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <ReviewNotes
+                key={JSON.stringify([project.id, timeline, rev])}
+                notes={draft.notes}
+                reviews={draft.noteReviews}
+                revision={rev}
+                duration={duration}
+                playhead={playhead}
+                busy={busy}
+                onSeek={onSeek}
+                onSave={(request, after) =>
+                  run(async () => {
+                    await mutate({ ...request, timeline, expectedRevision: rev });
+                    after?.();
+                  })
+                }
+              />
               {draft.approval?.revision === rev && (
                 <form
                   className="social-controls"

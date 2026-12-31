@@ -54,6 +54,7 @@ export type SourceRange = z.infer<typeof SourceRangeSchema>;
  * and tests assert the resulting document deterministically.
  */
 export type CompositionOp =
+  | { op: 'setArrangement'; arrangement: Arrangement }
   | {
       op: 'setCanvas';
       width?: number;
@@ -126,7 +127,16 @@ const PartialTransformSchema = z.object({
  * `CompositionOp` union above; `tests/composition-op-schema.test.ts` parses an
  * exhaustive sample of every op kind so the two cannot silently drift.
  */
+export const ArrangementSchema = CompositionSchema.pick({
+  tracks: true,
+  graphics: true,
+  soundCues: true,
+  coverSec: true,
+}).extend({ tracks: z.array(TrackSchema) });
+type Arrangement = z.infer<typeof ArrangementSchema>;
+
 export const CompositionOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('setArrangement'), arrangement: ArrangementSchema }),
   z.object({ op: z.literal('setShot'), clipId: z.string(), shot: ShotSchema.nullable() }),
   z.object({
     op: z.literal('setCameraGrade'),
@@ -264,6 +274,13 @@ export function applyOp(comp: Composition, op: CompositionOp): Composition {
   const draft: Composition = structuredClone(comp);
 
   switch (op.op) {
+    case 'setArrangement': {
+      delete draft.graphics;
+      delete draft.soundCues;
+      delete draft.coverSec;
+      Object.assign(draft, ArrangementSchema.parse(op.arrangement));
+      break;
+    }
     case 'setCanvas': {
       if (op.width !== undefined) draft.width = op.width;
       if (op.height !== undefined) draft.height = op.height;
@@ -538,6 +555,8 @@ export function applyOps(comp: Composition, ops: CompositionOp[]): Composition {
  */
 export function invertOp(comp: Composition, op: CompositionOp): CompositionOp[] {
   switch (op.op) {
+    case 'setArrangement':
+      return [{ op: 'setArrangement', arrangement: ArrangementSchema.parse(comp) }];
     case 'setCanvas':
       // Restore only the fields this op actually overwrote.
       return [

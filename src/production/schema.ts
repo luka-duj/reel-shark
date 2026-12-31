@@ -94,6 +94,9 @@ const draft = z.object({
   rightsNote: note.optional(),
   handoff: handoff.optional(),
   notes: z.array(comment).max(1000).default([]),
+  noteReviews: z
+    .array(z.object({ revision, date: z.string(), open: revision, missed: revision }))
+    .optional(),
   approval: approval.optional(),
 });
 const deliverable = z.object({
@@ -250,7 +253,20 @@ export const ProductionRequest = z.discriminatedUnion('action', [
     action: z.literal('resolve_comment'),
     ...writeScope,
     timeline: TimelineIdSchema,
-    id: z.string(),
+    expectedRevision: revision.optional(),
+    id: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal('reopen_comment'),
+    ...writeScope,
+    ...draftScope,
+    id: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal('finish_note_review'),
+    ...writeScope,
+    ...draftScope,
+    visitedIds: z.array(z.string().min(1)).max(1000),
   }),
   z.object({ action: z.literal('approve'), ...writeScope, ...draftScope, reviewer: label }),
   z.object({
@@ -276,6 +292,7 @@ export const ProductionRequest = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('review_preview'),
     ...draftScope,
+    proxy: z.boolean().optional(),
     fromSec: seconds,
     toSec: seconds,
   }),

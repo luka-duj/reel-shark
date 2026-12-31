@@ -1587,6 +1587,7 @@ select.form-input {
 
 .viewer-stage {
   display: flex;
+  container-type: size;
   align-items: center;
   justify-content: center;
   background: #000;
@@ -1594,7 +1595,7 @@ select.form-input {
      inspector keep 16rem between them, or half of a very short stage
      (2rem is the bar). */
   min-height: min(220px, max(50cqh - 2rem, 100cqh - 16rem));
-  max-height: min(44vh, max(50cqh - 2rem, 100cqh - 16rem));
+  height: min(44vh, calc(38vh + 1.5rem), max(50cqh - 2rem, 100cqh - 16rem));
   padding: 0.75rem;
 }
 
@@ -1669,6 +1670,7 @@ select.form-input {
 
 .viewer-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   padding: 0.4rem 1rem;

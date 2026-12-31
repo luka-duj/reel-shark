@@ -63,6 +63,7 @@ export function App() {
   const [playheadSec, setPlayheadSec] = useState(0);
   const [delivery, setDelivery] = useState<{ timeline: string; profile: string } | null>(null);
   const [coverPreview, setCoverPreview] = useState(false);
+  const [proxy, setProxy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [safetyError, setSafetyError] = useState<string | null>(null);
@@ -413,6 +414,8 @@ export function App() {
         <OpList entries={session.entries} selectedId={selectedId} onSelect={selectOp} />
         <div className="stage">
           <Viewer
+            proxy={proxy}
+            onProxy={setProxy}
             empty={
               !composition.tracks.some((track) => track.clips.length > 0) &&
               !composition.graphics?.length
@@ -445,6 +448,7 @@ export function App() {
             }}
           />
           <ProductionPanel
+            proxy={proxy}
             timeline={timeline}
             rev={composition.rev}
             duration={compositionDuration(composition)}
@@ -474,6 +478,7 @@ export function App() {
             ) : selected ? (
               <ClipInspector
                 key={selected.clip.id}
+                tracks={composition.tracks}
                 timeline={timeline}
                 rev={composition.rev}
                 cameraGrades={composition.cameraGrades}

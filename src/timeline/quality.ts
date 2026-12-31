@@ -67,6 +67,15 @@ export function draftQuality(
           },
           ...(clip.shot?.motion
             ? [
+                ...(clip.shot.motion.keyframes ?? [])
+                  .filter(
+                    ({ sourceSec }) =>
+                      sourceSec > clip.sourceInSec && sourceSec < clip.sourceOutSec,
+                  )
+                  .map(({ sourceSec, scale, x, y }) => ({
+                    view: `keyframe at ${sourceSec}s`,
+                    ...estimateCrop(source, viewport, { fit: 'cover', scale, x, y }),
+                  })),
                 {
                   view: 'end',
                   ...estimateCrop(

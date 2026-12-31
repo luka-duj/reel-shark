@@ -35,6 +35,7 @@ import {
   TimelineIdError,
   undoLastDocOp,
 } from '../timeline/document-store.js';
+import { planRipple } from '../timeline/group-edit.js';
 import {
   exportInterchange,
   InterchangeError,
@@ -43,6 +44,7 @@ import {
 } from '../timeline/interchange.js';
 import { buildMediaMap } from '../timeline/media-registry.js';
 import { CompositionOpError } from '../timeline/ops.js';
+import { previewCanvas } from '../timeline/preview-proxy.js';
 import { ReframeError } from '../timeline/reframe.js';
 import { exportTimelines, renderCover, renderTimeline, runPlan } from '../timeline/run-plan.js';
 import { MAIN_TIMELINE, type MediaId, TimelineIdSchema } from '../timeline/schema.js';
@@ -312,6 +314,16 @@ export function buildUiApp() {
   /** GET /api/timeline — the timeline's composition document. */
   app.get('/api/timeline', async (c) => {
     return c.json({ document: await readComposition(timelineOf(c)) });
+  });
+
+  app.get('/api/timeline/ripple-preview', async (c) => {
+    const doc = await readComposition(timelineOf(c));
+    try {
+      return c.json(planRipple(doc, c.req.query('clipId') ?? '').preview);
+    } catch (error) {
+      if (error instanceof CompositionOpError) return c.json({ error: error.message }, 422);
+      throw error;
+    }
   });
 
   /**
@@ -601,7 +613,12 @@ export function buildUiApp() {
     try {
       const comp = await readComposition(timelineOf(c));
       const media = await confinedMediaMap(comp);
-      const plan = buildFrameAtPlan(comp, { media, dir: getWorkspace(), output, tag }, atSec);
+      const { doc, scale } = previewCanvas(comp, c.req.query('proxy') === '1');
+      const plan = buildFrameAtPlan(
+        doc,
+        { media, dir: getWorkspace(), output, tag, previewScale: scale },
+        atSec,
+      );
       const result = await runPlan(plan);
       const jpeg = await readFile(result.output);
       await unlink(result.output).catch(() => {}); // transient preview frame

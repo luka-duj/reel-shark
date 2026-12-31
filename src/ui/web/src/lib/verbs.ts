@@ -13,6 +13,11 @@ import { withTimeline } from './timelines.js';
  *  Loosely typed at the field level — the server validates with Zod, which is the
  *  real guardrail, so the UI only has to get the verb name + shape roughly right. */
 export type Verb =
+  | { verb: 'group_clips'; clipIds: string[] }
+  | { verb: 'ungroup'; clipId: string }
+  | { verb: 'move_group'; clipId: string; startSec: number }
+  | { verb: 'ripple_lock'; trackId: string; locked: boolean }
+  | { verb: 'ripple_delete'; clipId: string; revision: number }
   | { verb: 'set_picture_source'; clipId: string; path: string | null; offsetSec: number }
   | { verb: 'set_shot'; clipId: string; shot: Shot | null }
   | {

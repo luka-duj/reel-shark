@@ -1,4 +1,10 @@
 import { useState } from 'react';
+import {
+  type CropKey,
+  type CropMotion,
+  cropAt,
+  MAX_INTERIOR_KEYS,
+} from '../../../../timeline/motion.js';
 import { productionRequest } from '../lib/production.js';
 import type { Verb } from '../lib/verbs.js';
 import type { CameraGrade, MediaClip, Shot } from '../types.js';
@@ -40,6 +46,86 @@ function Numeric({
         onChange={(event) => onChange(event.target.valueAsNumber)}
       />
     </label>
+  );
+}
+
+function CropKeyframes({
+  motion,
+  clip,
+  playhead,
+  onSeek,
+  onChange,
+}: {
+  motion: CropMotion;
+  clip: MediaClip;
+  playhead: number;
+  onSeek: (sec: number) => void;
+  onChange: (motion: CropMotion) => void;
+}) {
+  const keys = motion.keyframes ?? [];
+  const sourceSec = Number((clip.sourceInSec + playhead - clip.startSec).toFixed(6));
+  const inClip = (time: number) => time >= clip.sourceInSec && time < clip.sourceOutSec;
+  const canPlace =
+    inClip(sourceSec) &&
+    sourceSec - motion.sourceStart > 1e-6 &&
+    motion.sourceEnd - sourceSec > 1e-6 &&
+    keys.every((key) => Math.abs(key.sourceSec - sourceSec) > 1e-6);
+  const changeKeys = (keyframes: CropKey[]) =>
+    onChange({
+      ...motion,
+      keyframes: keyframes.length ? keyframes.sort((a, b) => a.sourceSec - b.sourceSec) : undefined,
+    });
+  return (
+    <>
+      <small>
+        Move between the start and end crops to add a keyframe. Save the shot to preview changes.
+        Times follow the source when you trim or split.
+      </small>
+      <button
+        type="button"
+        disabled={!canPlace || keys.length >= MAX_INTERIOR_KEYS}
+        onClick={() => {
+          const point = cropAt(motion, sourceSec);
+          changeKeys([...keys, { sourceSec, ...point }]);
+        }}
+      >
+        Add keyframe at playhead ({keys.length}/{MAX_INTERIOR_KEYS})
+      </button>
+      {keys.map((point, index) => {
+        const update = (patch: Partial<CropKey>) =>
+          changeKeys(keys.map((key, i) => (i === index ? { ...key, ...patch } : key)));
+        return (
+          <fieldset key={point.sourceSec}>
+            <legend>
+              Keyframe {index + 1} · {point.sourceSec.toFixed(3)}s
+            </legend>
+            {(['scale', 'x', 'y'] as const).map((key) => (
+              <Numeric
+                key={key}
+                label={key === 'scale' ? 'Zoom' : key === 'x' ? 'Left–right' : 'Up–down'}
+                value={point[key]}
+                min={key === 'scale' ? 1 : 0}
+                max={key === 'scale' ? 4 : 1}
+                onChange={(value) => update({ [key]: value })}
+              />
+            ))}
+            <button
+              type="button"
+              disabled={!inClip(point.sourceSec)}
+              onClick={() => onSeek(clip.startSec + point.sourceSec - clip.sourceInSec)}
+            >
+              {inClip(point.sourceSec) ? 'Go to keyframe' : 'Outside trim'}
+            </button>
+            <button type="button" disabled={!canPlace} onClick={() => update({ sourceSec })}>
+              Move to playhead
+            </button>
+            <button type="button" onClick={() => changeKeys(keys.filter((_, i) => i !== index))}>
+              Remove keyframe
+            </button>
+          </fieldset>
+        );
+      })}
+    </>
   );
 }
 
@@ -201,6 +287,13 @@ export function ShotControls({
                 ))}
               </fieldset>
             ))}
+            <CropKeyframes
+              motion={motion}
+              clip={clip}
+              playhead={playhead}
+              onSeek={onSeek}
+              onChange={(next) => updateShot({ motion: next })}
+            />
             <label>
               Easing
               <select

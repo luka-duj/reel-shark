@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type { Framing } from './compile.js';
+import { cropAt, MAX_INTERIOR_KEYS } from './motion.js';
 import type { MediaId, VideoStream } from './schema.js';
 
 const position = z.number().min(0).max(1);
+const crop = z.object({ scale: z.number().min(1).max(4), x: position, y: position });
 export const AccentSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const TargetSchema = z
   .object({
@@ -35,13 +37,29 @@ export const ShotSchema = z.object({
     .object({
       sourceStart: z.number().nonnegative(),
       sourceEnd: z.number().positive(),
-      from: z.object({ scale: z.number().min(1).max(4), x: position, y: position }),
-      to: z.object({ scale: z.number().min(1).max(4), x: position, y: position }),
+      from: crop,
+      to: crop,
+      keyframes: z
+        .array(crop.extend({ sourceSec: z.number().nonnegative() }))
+        .max(MAX_INTERIOR_KEYS)
+        .optional()
+        .describe(
+          'Intermediate crops in primary source seconds, strictly increasing between start and end.',
+        ),
       ease: z.enum(['linear', 'smooth']).default('smooth'),
     })
     .refine(
       ({ sourceStart, sourceEnd }) => sourceEnd > sourceStart,
       'Motion needs a positive source span.',
+    )
+    .refine(
+      ({ sourceStart, sourceEnd, keyframes }) =>
+        !keyframes ||
+        keyframes.every(
+          ({ sourceSec }, i) =>
+            sourceSec > (keyframes[i - 1]?.sourceSec ?? sourceStart) && sourceSec < sourceEnd,
+        ),
+      'Keep keyframe times in strictly increasing order between the motion endpoints.',
     )
     .optional(),
   dipInSec: z.number().min(0).max(2).optional(),
@@ -78,24 +96,13 @@ export function shotViewport(width: number, height: number, viewport?: Shot['vie
   return { width: side(width, viewport?.width ?? 1), height: side(height, viewport?.height ?? 1) };
 }
 
-export function motionProgress(motion: NonNullable<Shot['motion']>, sourceSec: number) {
-  const p = Math.min(
-    1,
-    Math.max(0, (sourceSec - motion.sourceStart) / (motion.sourceEnd - motion.sourceStart)),
-  );
-  return motion.ease === 'smooth' ? p * p * (3 - 2 * p) : p;
-}
-
 export function framingAtSource(
   frame: Framing,
   motion: Shot['motion'],
   sourceSec: number,
 ): Framing {
   if (!motion) return frame;
-  const p = motionProgress(motion, sourceSec);
-  const value = (key: 'scale' | 'x' | 'y') =>
-    motion.from[key] + (motion.to[key] - motion.from[key]) * p;
-  return { fit: 'cover', scale: value('scale'), x: value('x'), y: value('y') };
+  return { fit: 'cover', ...cropAt(motion, sourceSec) };
 }
 
 export function estimateCrop(

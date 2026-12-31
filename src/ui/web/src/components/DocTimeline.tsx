@@ -6,6 +6,7 @@ import {
   clipLabel,
   compositionDuration,
 } from '../lib/composition.js';
+import { observeFilmstrip } from '../lib/filmstrip.js';
 import { withTimeline } from '../lib/timelines.js';
 import type { Verb } from '../lib/verbs.js';
 import type { Clip, Composition, Graphic, MediaClip } from '../types.js';
@@ -75,6 +76,10 @@ export function DocTimeline({
   }
 
   const innerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const viewport = innerRef.current?.parentElement;
+    if (viewport && composition.tracks.length) return observeFilmstrip(viewport);
+  }, [composition.tracks]);
   const { previous, next } = adjacentCuts(composition.tracks, playhead);
   function jumpTo(edge: number | null) {
     if (edge === null) return;
@@ -367,12 +372,11 @@ function Filmstrip({ clip, width }: { clip: MediaClip; width: number }) {
         const t = sourceInSec + ((i + 0.5) / n) * (sourceOutSec - sourceInSec);
         return (
           <img
-            key={t}
+            key={mediaId + ':' + t}
             className="doc-tl-thumb"
             style={{ width: slotW }}
-            src={`/api/media/thumb?mediaId=${encodeURIComponent(mediaId)}&t=${t.toFixed(2)}&h=${THUMB_H}`}
+            data-thumb={`/api/media/thumb?mediaId=${encodeURIComponent(mediaId)}&t=${t.toFixed(2)}&h=${THUMB_H}`}
             alt=""
-            loading="lazy"
             draggable={false}
           />
         );

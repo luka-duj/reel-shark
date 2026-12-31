@@ -24,7 +24,16 @@ import {
   TransitionKindSchema,
 } from './composition.js';
 import { BrandKitRequestSchema, GraphicSchema, GraphicsSchema } from './graphic-schema.js';
-import { applyOps, type CompositionOp, colorClip, mediaClip, textClip, videoTrack } from './ops.js';
+import { GroupEditSchema, groupOperation } from './group-edit.js';
+import {
+  applyOps,
+  type CompositionOp,
+  CompositionOpError,
+  colorClip,
+  mediaClip,
+  textClip,
+  videoTrack,
+} from './ops.js';
 import {
   AspectSchema,
   FramingFitSchema,
@@ -68,6 +77,7 @@ import {
  * verb schema doubles as the agent's tool documentation.
  */
 const EDITABLE_VERB_SCHEMAS = [
+  ...GroupEditSchema.options,
   z.object({ verb: z.literal('set_graphics'), graphics: GraphicsSchema }),
   z.object({ verb: z.literal('set_dialogue'), preset: DialoguePresetSchema.nullable() }),
   z.object({ verb: z.literal('set_background_fill'), enabled: z.boolean() }),
@@ -565,6 +575,12 @@ export async function lowerVerb(
   ctx: VerbContext,
 ): Promise<CompositionOp[]> {
   switch (verb.verb) {
+    case 'group_clips':
+    case 'ungroup':
+    case 'move_group':
+    case 'ripple_lock':
+    case 'ripple_delete':
+      return [groupOperation(comp, verb)];
     case 'set_dialogue':
       return [{ op: 'setDialoguePreset', preset: verb.preset }];
     case 'set_background_fill':
@@ -919,6 +935,8 @@ export async function lowerVerbs(
   ctx: VerbContext,
 ): Promise<CompositionOp[]> {
   let doc = comp;
+  if (verbs.length > 1 && verbs.some((item) => item.verb === 'ripple_delete'))
+    throw new CompositionOpError('Apply a previewed ripple delete on its own.');
   const all: CompositionOp[] = [];
   for (const verb of verbs) {
     const ops = await lowerVerb(doc, verb, ctx);

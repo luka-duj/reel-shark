@@ -26,8 +26,7 @@ import { DialoguePresetSchema, SoundCuesSchema } from './sound-schema.js';
  *
  * Time is in seconds (floats) everywhere — the document is machine-edited, so
  * numeric seconds beat timecodes for arithmetic in the reducer and compiler.
- * Keyframed/animated parameters are intentionally OUT of v1 (a large surface the
- * design deferred); the schema leaves room to add them per-effect later.
+ * Shot crop keyframes use primary source seconds so trims preserve the motion.
  */
 
 const COMPOSITION_VERSION = 1 as const;
@@ -142,6 +141,7 @@ export const TextStylePatchSchema = z.object({
 
 // Fields shared by every clip kind. Spread into each discriminated member.
 const clipCommon = {
+  groupId: z.string().min(1).optional(),
   id: z.string().min(1),
   startSec: z.number().nonnegative(),
   transform: TransformSchema.optional(),
@@ -241,6 +241,7 @@ export const TrackKindSchema = z.enum(['video', 'audio']);
 export type TrackKind = z.infer<typeof TrackKindSchema>;
 
 export const TrackSchema = z.object({
+  rippleLocked: z.boolean().optional(),
   id: z.string().min(1),
   kind: TrackKindSchema,
   clips: z.array(ClipSchema).default([]),

@@ -19,6 +19,8 @@ type FrameState =
  * render per pixel, and a banner surfaces whether the document can render at all.
  */
 export function Viewer({
+  proxy,
+  onProxy,
   empty,
   timeline,
   atSec,
@@ -28,6 +30,8 @@ export function Viewer({
   profile,
   cover,
 }: {
+  proxy: boolean;
+  onProxy: (enabled: boolean) => void;
   empty: boolean;
   timeline: string;
   atSec: number;
@@ -94,7 +98,11 @@ export function Viewer({
   // scrub is ABORTED instead of left rendering, and a transient 503 reads as a
   // clean message rather than a broken image. The previous frame stays on screen
   // until the next one decodes — no blank flash while FFmpeg works.
-  const src = withTimeline(`/api/timeline/frame?at=${debouncedAt.toFixed(2)}&rev=${rev}`, timeline);
+  const reduced = proxy && Math.max(width, height) > 960;
+  const src = withTimeline(
+    `/api/timeline/frame?at=${debouncedAt}&rev=${rev}&proxy=${reduced ? 1 : 0}`,
+    timeline,
+  );
   useEffect(() => {
     if (empty) return;
     const controller = new AbortController();
@@ -106,6 +114,10 @@ export function Viewer({
           return;
         }
         const url = URL.createObjectURL(await res.blob());
+        if (controller.signal.aborted) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         if (liveUrl.current) URL.revokeObjectURL(liveUrl.current);
         liveUrl.current = url;
         setFrame({ kind: 'ok', url });
@@ -150,7 +162,7 @@ export function Viewer({
           <div
             className="viewer-image-wrap"
             style={{
-              width: `min(100%, ${(38 * width) / height}vh)`,
+              width: `min(100%, ${(100 * width) / height}cqh)`,
               aspectRatio: `${width}/${height}`,
             }}
           >
@@ -190,6 +202,19 @@ export function Viewer({
       </div>
       <div className="viewer-bar">
         <span className="viewer-time">▶ {atSec.toFixed(2)}s</span>
+        {Math.max(width, height) > 960 && (
+          <label
+            className="viewer-time"
+            title="Reduce the monitor and review playback to a 960 px long edge. Export stays full size."
+          >
+            <input
+              type="checkbox"
+              checked={proxy}
+              onChange={(event) => onProxy(event.target.checked)}
+            />
+            Proxy preview
+          </label>
+        )}
         {(guide || cover) && (
           <span className="viewer-time">
             {cover ? 'Cover crop estimate' : 'Phone safe area estimate'}

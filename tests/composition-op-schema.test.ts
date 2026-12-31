@@ -15,6 +15,7 @@ const M = 'm_aaaaaaaaaaaa' as MediaId;
 // until a sample exists, which the parse test below then exercises — so the
 // runtime schema can never silently fall behind the hand-written union.
 const SAMPLES: Record<CompositionOpKind, CompositionOp> = {
+  setArrangement: { op: 'setArrangement', arrangement: { tracks: [] } },
   setCanvas: {
     op: 'setCanvas',
     width: 1280,

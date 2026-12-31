@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
 import { clipDuration, clipEndSec, clipLabel } from '../lib/composition.js';
 import type { Verb } from '../lib/verbs.js';
-import type { CameraGrade, Clip, Fit } from '../types.js';
+import type { CameraGrade, Clip, Fit, Track } from '../types.js';
 import { FramingSection } from './FramingSection.js';
+import { GroupControls } from './GroupControls.js';
 import { ShotControls } from './ShotControls.js';
 import { TranscriptSection } from './TranscriptSection.js';
 
@@ -43,6 +44,7 @@ function num(value: string): number | undefined {
  * Remounted per clip (keyed by id) so the inputs reset to the selected clip.
  */
 export function ClipInspector({
+  tracks,
   timeline,
   rev,
   cameraGrades,
@@ -65,6 +67,7 @@ export function ClipInspector({
 }: {
   /** The timeline the clip is on: `main` or a short. */
   timeline: string;
+  tracks: Track[];
   rev: number;
   cameraGrades?: Record<string, CameraGrade>;
   clip: Clip;
@@ -265,6 +268,17 @@ export function ClipInspector({
           Move
         </button>
       </div>
+
+      <GroupControls
+        key={timeline + ':' + rev}
+        tracks={tracks}
+        timeline={timeline}
+        rev={rev}
+        clip={clip}
+        mediaNames={mediaNames}
+        busy={busy}
+        onApply={onApply}
+      />
 
       <div className="ci-section">
         <div className="ci-section-title">Split</div>

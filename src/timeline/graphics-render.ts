@@ -15,7 +15,9 @@ export function graphicsStep(
   dir: string,
   tag: string,
   atSec?: number,
+  scale = 1,
 ): FfmpegStep {
+  const inset = Math.max(1, Math.round(12 * scale));
   const args = ['-y', '-i', input];
   const graph: string[] = [];
   const textFiles: FfmpegStep['textFiles'] = [];
@@ -36,7 +38,8 @@ export function graphicsStep(
     const y = Math.round(comp.height * item.y);
     const w = Math.max(2, 2 * Math.floor((comp.width * item.width) / 2));
     const h = Math.max(2, 2 * Math.floor((comp.height * item.height) / 2));
-    const position = item.entrance === 'rise' ? `${y}+20*pow(1-(${opacity}),2)` : String(y);
+    const position =
+      item.entrance === 'rise' ? `${y}+${Math.round(20 * scale)}*pow(1-(${opacity}),2)` : String(y);
     const outputLabel = `graphic${index}`;
     const window =
       atSec === undefined ? `:enable=${quoteFilterArg(`gte(t,${start})*lt(t,${end})`)}` : '';
@@ -95,8 +98,8 @@ export function graphicsStep(
         Math.floor(
           Math.min(
             comp.width * 0.071,
-            (w - 24) / Math.max(1, longest),
-            (h - 24) / (lines.length * 1.15),
+            (w - 2 * inset) / Math.max(1, longest),
+            (h - 2 * inset) / (lines.length * 1.15),
           ),
         ),
       );
@@ -110,12 +113,12 @@ export function graphicsStep(
           size +
           ':fontcolor=0x' +
           item.color.slice(1) +
-          ':box=1:boxborderw=10:boxcolor=0x' +
+          `:box=1:boxborderw=${Math.max(1, Math.round(10 * scale))}:boxcolor=0x` +
           item.background.slice(1) +
           ':x=' +
-          quoteFilterArg(`${horizontal}+12`) +
+          quoteFilterArg(`${horizontal}+${inset}`) +
           ':y=' +
-          quoteFilterArg(`${position}+12`) +
+          quoteFilterArg(`${position}+${inset}`) +
           ':alpha=' +
           quoteFilterArg(opacity) +
           window +

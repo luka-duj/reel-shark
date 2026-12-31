@@ -56,6 +56,30 @@ For a [full recording or horizontal edit](standard-video.md), select **Standard 
 5. Open a kept draft, or select **Make short from … words** to open a new short immediately. Review crop and timing, then correct the caption text. New speech captions follow their source words through trims and splits. Captions from older timelines and manually placed text keep their assigned timing.
 6. Choose **Export** and play back the rendered MP4. **Export all drafts** exports the named timelines together and reports the result for each. To share the clip, use the exported MP4. To continue editing elsewhere, use the export menu to create a project handoff.
 
+## Review and adjust a cut
+
+Use **Previous cut** or **Next cut** beside the time display. With the ruler focused, Page Up and Page Down jump across track boundaries. The arrow keys advance one frame at a time.
+
+For large canvases, select **Proxy preview** under the monitor. This reduces the long edge to 960 pixels for stills and new playback windows. In **Production project**, use **Play around cut** or **Play ending**. The label shows the size of the last rendered window. Clear the checkbox and request playback again to check fine details at full size. Export always uses the original media and project dimensions.
+
+### Move or remove related clips
+
+1. Select a clip, open **Group and ripple**, check the other clips and choose **Group clips**. Set **Group start (s)** and choose **Move group** to keep their offsets together. **Ungroup** separates them. Other inspector edits still affect the selected clip.
+2. Lock any tracks that must stay fixed. Select an unlocked clip or group and choose **Preview ripple delete**. Review the intervals and every item marked for removal or movement. Overlapping intervals close once. The music bed stays fixed.
+3. **Apply ripple delete** closes those intervals on unlocked tracks. Captions, graphics and sound cues inside the removed intervals disappear. Later ones move earlier. A change to the timeline requires a new preview. **Undo** restores the edit in one step.
+
+Split items crossing the cut first. Include both sides of a transition or remove the transition. Remove speed changes on affected tracks before ripple editing. Check for picture gaps after moving a group. Export requires a continuous picture and supports the attached audio, music and sound cues. Separate audio tracks still prevent export.
+
+### Change framing over time
+
+Select a shot and open **Shot purpose, motion and color**. Enable **Animate the crop**, set the start and end positions, then move inside the shot and choose **Add keyframe at playhead**. Adjust zoom and horizontal or vertical position. Add up to eight intermediate points. Choose smooth or linear movement and **Save shot**. Use **Go to keyframe** to inspect a point. Source times stay attached to the footage, so trimming can leave points outside the visible range.
+
+### Finish a note review
+
+On a tracked draft, use **Next unresolved** or select a timestamp to visit a note. **Resolve** closes it and **Reopen** brings it back for review and clears draft approval. A stale label means the note refers to a different timeline revision. Check the footage again before relying on that timestamp.
+
+Choose **Finish note review** before leaving the draft. The saved count shows how many open notes you did not visit using the note controls during this pass. Visiting and resolving are separate actions. Reloading or changing the timeline revision starts a fresh pass.
+
 ## Review a production in the browser
 
 1. Open **Production project** and create a brief with the viewer, outcome, and destination. Register the source timelines and audition a shortlist before choosing a sample. Codex or the CLI can assemble a sample from several named source timelines. [Production workbench](production-workbench.md)

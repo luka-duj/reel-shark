@@ -35,6 +35,7 @@ export interface Transform {
 }
 
 interface ClipBase {
+  groupId?: string;
   id: string;
   startSec: number;
   effects?: unknown[];
@@ -55,18 +56,11 @@ export type CameraGrade = {
   warmth: number;
   tint: number;
 };
-type MotionPoint = { scale: number; x: number; y: number };
 export type Shot = {
   purpose?: 'speaker' | 'proof' | 'reaction' | 'context' | 'bridge' | 'close';
   note?: string;
   viewport?: { width: number; height: number };
-  motion?: {
-    sourceStart: number;
-    sourceEnd: number;
-    from: MotionPoint;
-    to: MotionPoint;
-    ease: 'linear' | 'smooth';
-  };
+  motion?: import('../../../timeline/motion.js').CropMotion;
   dipInSec?: number;
   dipColor?: string;
   callout?: {
@@ -104,6 +98,7 @@ export interface Transition {
 export type TrackKind = 'video' | 'audio';
 
 export interface Track {
+  rippleLocked?: boolean;
   id: string;
   kind: TrackKind;
   clips: Clip[];

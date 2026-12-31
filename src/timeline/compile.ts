@@ -19,6 +19,7 @@ import {
   textWindow,
 } from './composition.js';
 import { graphicsStep } from './graphics-render.js';
+import { cropKeys } from './motion.js';
 import type { MediaId } from './schema.js';
 import { activeCamera, cameraGradeFilters, shotViewport } from './shot.js';
 
@@ -70,6 +71,8 @@ export interface MediaInfo {
 }
 
 export interface CompileContext {
+  /** Scale fixed pixel decorations on a reduced review canvas. */
+  previewScale?: number;
   /** mediaId → resolved file path + whether it carries an audio stream. */
   media: Map<MediaId, MediaInfo>;
   /** Directory for intermediate segments and any generated text files. */
@@ -486,7 +489,9 @@ function clipChains(
   if (clip.kind === 'text') {
     const textfile = resolve(ctx.dir, `${TEXT_PREFIX}-${tagInfix(ctx.tag)}${index}-${clip.id}.txt`);
     textFiles.push({ path: textfile, content: clip.text });
-    fx.unshift(drawtextFilter(textfile, clip, fontFor(ctx, clip, false)));
+    fx.unshift(
+      drawtextFilter(textfile, clip, fontFor(ctx, clip, false), undefined, ctx.previewScale),
+    );
   }
   const camera = clip.kind === 'media' ? activeCamera(clip) : undefined;
   const grade = camera ? comp.cameraGrades?.[camera] : undefined;
@@ -530,7 +535,9 @@ function clipChains(
     );
     textFiles.push({ path: textfile, content: overlay.text });
     const window = `gte(t,${seconds((from - clip.startSec) * ratio)})*lt(t,${seconds((to - clip.startSec) * ratio)})`;
-    fx.push(drawtextFilter(textfile, overlay, fontFor(ctx, overlay, true), window));
+    fx.push(
+      drawtextFilter(textfile, overlay, fontFor(ctx, overlay, true), window, ctx.previewScale),
+    );
   }
 
   // Geometry first: frame onto the canvas, square pixels, lock fps. (No-op-ish
@@ -735,11 +742,22 @@ function shotFramingFilters(comp: Composition, clip: MediaClip) {
 
   let filters = framingFilters(clipFraming(comp, clip), width, height, comp.background);
   if (motion) {
-    const seconds = motion.sourceEnd - motion.sourceStart;
-    const p = `clip((t+${clip.sourceInSec}-${motion.sourceStart})/${seconds},0,1)`;
-    const phase = motion.ease === 'linear' ? p : `((${p})*(${p})*(3-2*(${p})))`;
-    const parameter = (key: 'scale' | 'x' | 'y') =>
-      `(${motion.from[key]}+(${motion.to[key] - motion.from[key]})*${phase})`;
+    const keys = cropKeys(motion);
+    // Each segment contributes its full delta after the next key. Source
+    // seconds stay fixed across trims, split clips and bounded previews.
+    const parameter = (key: 'scale' | 'x' | 'y') => {
+      let expression = String(motion.from[key]);
+      for (const [i, right] of keys.entries()) {
+        const left = keys[i - 1];
+        if (!left) continue;
+        const delta = right[key] - left[key];
+        if (!delta) continue;
+        const p = `clip((t+${clip.sourceInSec}-${left.sourceSec})/${right.sourceSec - left.sourceSec},0,1)`;
+        const phase = motion.ease === 'linear' ? p : `(${p}*${p}*(3-2*${p}))`;
+        expression += `+(${delta})*${phase}`;
+      }
+      return `(${expression})`;
+    };
     const scale = `max(${width}/iw,${height}/ih)*${parameter('scale')}`;
     filters = [
       `scale=w=${quoteFilterArg(`ceil(iw*${scale}/2)*2`)}:h=${quoteFilterArg(`ceil(ih*${scale}/2)*2`)}:eval=frame`,
@@ -790,6 +808,7 @@ function drawtextFilter(
   clip: TextClip,
   fontFile: string | undefined,
   enable?: string,
+  scale = 1,
 ): string {
   const { style } = clip;
   const pos = anchorPosition(style.anchor, style.margin);
@@ -803,7 +822,11 @@ function drawtextFilter(
     `y=${quoteFilterArg(pos.y)}`,
   );
   if (style.background) {
-    opts.push('box=1', `boxcolor=${quoteFilterArg(style.background)}`, 'boxborderw=12');
+    opts.push(
+      'box=1',
+      `boxcolor=${quoteFilterArg(style.background)}`,
+      'boxborderw=' + Math.max(1, Math.round(12 * scale)),
+    );
   }
   if (enable) opts.push(`enable=${quoteFilterArg(enable)}`);
   return `drawtext=${opts.join(':')}`;
@@ -1005,15 +1028,16 @@ function assertAbutting(clips: Clip[]): void {
  * unexportable doc; throws `CompileError` past the end, in a gap, or on an
  * overlap, and inherits the v1 single-video-track / no-compositing guards.
  *
- * Known v1 limit (flag, don't fix here): a frame inside a transition window
- * shows the underlying clip, not the xfade blend.
+ * A transition changes both the blend and subsequent timing. Extract those
+ * frames from the same composed sequence used for export.
  */
 export function buildFrameAtPlan(
   comp: Composition,
   ctx: CompileContext,
   atSec: number,
 ): FfmpegPlan {
-  if (!comp.graphics?.length) return buildBaseFrameAtPlan(comp, ctx, atSec);
+  if (!comp.graphics?.length && !comp.tracks.some((track) => track.transitions.length))
+    return buildBaseFrameAtPlan(comp, ctx, atSec);
   const { track } = selectLayers(comp);
   const tag = tagInfix(ctx.tag);
   if (track.transitions.length || track.clips.some((clip) => speedFactor(clip.effects) !== 1)) {
@@ -1040,7 +1064,10 @@ export function buildFrameAtPlan(
   return {
     durationSec: 0,
     output: ctx.output,
-    steps: [...plan.steps, graphicsStep(comp, base, ctx.output, ctx.dir, tag, atSec)],
+    steps: [
+      ...plan.steps,
+      graphicsStep(comp, base, ctx.output, ctx.dir, tag, atSec, ctx.previewScale),
+    ],
   };
 }
 
@@ -1217,7 +1244,7 @@ function compileGraphics(comp: Composition, ctx: CompileContext): FfmpegPlan {
   const base = resolve(ctx.dir, `tl-before-graphics-${tag}base.mp4`);
   const plan = compilePicture(comp, { ...ctx, output: base });
   try {
-    const step = graphicsStep(comp, base, ctx.output, ctx.dir, tag);
+    const step = graphicsStep(comp, base, ctx.output, ctx.dir, tag, undefined, ctx.previewScale);
     step.timing = plan.steps.at(-1)?.timing;
     return { ...plan, output: ctx.output, steps: [...plan.steps, step] };
   } catch (error) {

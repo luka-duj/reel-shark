@@ -370,7 +370,13 @@ export async function runProduction(request: ProductionRequest, surface: Surface
   }
   if (request.action === 'review_preview') {
     const comp = await timelineAt(request.timeline, request.expectedRevision);
-    return renderReviewWindow(comp, request.fromSec, request.toSec, await confinedMediaMap(comp));
+    return renderReviewWindow(
+      comp,
+      request.fromSec,
+      request.toSec,
+      await confinedMediaMap(comp),
+      request.proxy,
+    );
   }
   if (request.action === 'quality') {
     const comp = await timelineAt(request.timeline, request.expectedRevision);
@@ -575,6 +581,7 @@ export async function runProduction(request: ProductionRequest, surface: Surface
             ? { profile: comp.socialProfile }
             : undefined),
         notes: project.drafts[index]?.notes ?? [],
+        noteReviews: project.drafts[index]?.noteReviews,
       };
       if (index < 0) project.drafts.push(draft);
       else project.drafts[index] = draft;
@@ -597,11 +604,32 @@ export async function runProduction(request: ProductionRequest, surface: Surface
       draft.approval = undefined;
       break;
     }
-    case 'resolve_comment': {
+    case 'resolve_comment':
+    case 'reopen_comment': {
+      if (request.expectedRevision !== undefined)
+        await timelineAt(request.timeline, request.expectedRevision);
       const draft = requireDraft(project, request.timeline);
       const item = draft.notes.find(({ id }) => id === request.id);
       if (!item) throw new Error('No matching comment.');
-      item.open = false;
+      item.open = request.action === 'reopen_comment';
+      if (item.open) draft.approval = undefined;
+      break;
+    }
+    case 'finish_note_review': {
+      const comp = await timelineAt(request.timeline, request.expectedRevision);
+      const draft = requireDraft(project, request.timeline);
+      const ids = new Set(draft.notes.map(({ id }) => id));
+      if (request.visitedIds.some((id) => !ids.has(id)))
+        throw new Error('A reviewed note does not belong to this draft.');
+      const visited = new Set(request.visitedIds);
+      const open = draft.notes.filter((note) => note.open);
+      draft.noteReviews ??= [];
+      draft.noteReviews.push({
+        revision: comp.rev,
+        date: stamp(),
+        open: open.length,
+        missed: open.filter(({ id }) => !visited.has(id)).length,
+      });
       break;
     }
     case 'approve': {

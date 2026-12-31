@@ -208,8 +208,7 @@ async function fsyncDir(dir: string): Promise<void> {
  * pass the check against the same base — that guarantee is exact in-process.
  * Across OS processes the check and the rename are separate syscalls with no
  * lock, so detection is best-effort: a tight interleaving can still last-writer-
- * win undetected. A real cross-process lock is deferred until multi-process
- * editing is on the roadmap (the shipping surface is single-process).
+ * win undetected. Use a single editor process per workspace.
  */
 export function writeSessionIfUnchanged(session: Session, expectedRev: number): Promise<Session> {
   return sessionStore.writeIfUnchanged(session, expectedRev);

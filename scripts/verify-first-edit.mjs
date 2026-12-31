@@ -162,6 +162,24 @@ try {
   assert.equal((await readdir(join(workspace, 'imports'))).length, 2);
   console.log('Cancel, retry and byte total passed');
 
+  const proxy = page.getByRole('checkbox', { name: 'Proxy preview' });
+  await proxy.check();
+  await page.waitForFunction(() => document.querySelector('.viewer-frame')?.naturalWidth === 960);
+  await page.getByText('Production project', { exact: true }).click();
+  const play = page.getByRole('button', { name: 'Play around cut' });
+  await play.click();
+  await page
+    .locator('.draft-playback')
+    .filter({ hasText: 'Proxy · 960 × 540' })
+    .waitFor({ timeout: 60000 });
+  await play.click();
+  await page.locator('.draft-playback').filter({ hasText: 'Cached' }).waitFor();
+  await proxy.uncheck();
+  await page.waitForFunction(() => document.querySelector('.viewer-frame')?.naturalWidth === 1920);
+  await page.getByText('Production project', { exact: true }).click();
+  assert.equal(edits, 0);
+  console.log('Proxy frame size, playback cache and full-size restoration passed');
+
   const clips = page.locator('.doc-tl-clip-media');
   await clips.first().waitFor();
   if (!(await page.locator('.doc-tl-clip-media.selected').count())) await clips.first().click();
@@ -225,6 +243,58 @@ try {
   assert.equal(edits, 1);
   console.log('Cut navigation passed without additional edits');
   console.log('Boundary, editable field, dialog, modifiers, repeat, busy and single split passed');
+
+  await clips.nth(1).click();
+  await rail.press('Home');
+  await rail.press('PageDown');
+  await rail.press('ArrowRight');
+  const keyPosition = Number(await rail.inputValue());
+  const shot = page.getByText('Shot purpose, motion and color', { exact: true });
+  await shot.click();
+  await page.getByLabel('Animate the crop').check();
+  const addKey = page.getByRole('button', { name: /Add keyframe at playhead/ });
+  await addKey.click();
+  assert.ok(await addKey.isDisabled());
+  const keyZoom = page.getByRole('group', { name: /Keyframe 1/ }).getByLabel('Zoom');
+  await keyZoom.fill('2.25');
+  const saveShot = page.getByRole('button', { name: 'Save shot' });
+  await saveShot.click();
+  await page.locator('.doc-tl-meta').filter({ hasNotText: afterSplit }).waitFor();
+  await shot.click();
+  assert.equal(await keyZoom.inputValue(), '2.25');
+  await rail.press('ArrowRight');
+  await page.getByRole('button', { name: 'Go to keyframe' }).click();
+  assert.equal(Number(await rail.inputValue()), keyPosition);
+  const afterKey = await metadata.textContent();
+  await page.getByRole('button', { name: 'Remove keyframe' }).click();
+  await saveShot.click();
+  await page.locator('.doc-tl-meta').filter({ hasNotText: afterKey }).waitFor();
+  const afterRemoval = await metadata.textContent();
+  await page.getByTitle('Undo timeline edit').click();
+  await page.locator('.doc-tl-meta').filter({ hasNotText: afterRemoval }).waitFor();
+  await shot.click();
+  assert.equal(await keyZoom.inputValue(), '2.25');
+  console.log('Crop keyframe save, seek, removal and undo passed');
+
+  await shot.click();
+  const group = page.locator('summary').filter({ hasText: 'Group and ripple' });
+  await group.click();
+  await page.getByRole('checkbox', { name: /^0\.00–/ }).check();
+  await page.getByRole('button', { name: 'Group clips', exact: true }).click();
+  await group.filter({ hasText: '2 linked' }).waitFor();
+  await group.click();
+  const beforePreview = await metadata.textContent();
+  await page.getByRole('button', { name: 'Preview ripple delete' }).click();
+  const apply = page.getByRole('button', { name: 'Apply ripple delete' });
+  await apply.waitFor();
+  assert.equal(await metadata.textContent(), beforePreview);
+  await apply.click();
+  await clips.first().waitFor({ state: 'detached' });
+  await page.getByTitle('Undo timeline edit').click();
+  await clips.nth(1).waitFor();
+  if (!(await group.isVisible())) await clips.first().click();
+  await group.filter({ hasText: '2 linked' }).waitFor();
+  console.log('Clip grouping, ripple preview, apply and linked undo passed');
 } finally {
   server.kill();
   await browser.close();

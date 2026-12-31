@@ -18,6 +18,7 @@ import {
   textWindow,
 } from './composition.js';
 import { graphicPng } from './graphic-assets.js';
+import { previewCanvas } from './preview-proxy.js';
 import { runPlan } from './run-plan.js';
 import { activeCamera } from './shot.js';
 
@@ -238,19 +239,21 @@ export async function renderReviewWindow(
   fromSec: number,
   toSec: number,
   media: CompileContext['media'],
+  proxy = false,
 ) {
-  const { doc, sourceBounds, ...window } = reviewWindow(comp, fromSec, toSec, media);
+  const { doc: full, sourceBounds, ...window } = reviewWindow(comp, fromSec, toSec, media);
+  const { doc, scale } = previewCanvas(full, proxy);
   const ids = new Set(
     doc.tracks.flatMap(({ clips }) =>
       clips.flatMap((clip) => (clip.kind === 'media' ? [clip.mediaId, activeCamera(clip)] : [])),
     ),
   );
   if (doc.music) ids.add(doc.music.mediaId);
-  for (const cue of doc.soundCues) ids.add(cue.mediaId);
+  for (const cue of doc.soundCues ?? []) ids.add(cue.mediaId);
   const paths = [
     resolveFfmpeg().path,
     ...[...ids].flatMap((id) => media.get(id)?.path ?? []),
-    ...doc.graphics.flatMap(({ path }) => (path ? graphicPng(path) : [])),
+    ...(doc.graphics ?? []).flatMap(({ path }) => (path ? graphicPng(path) : [])),
   ];
   const stamps = () =>
     Promise.all(
@@ -267,6 +270,7 @@ export async function renderReviewWindow(
       output,
       tag,
       reviewSourceBounds: sourceBounds,
+      previewScale: scale,
     });
   // Hash the rendered work. Notes, approvals and edits outside the window do not change it.
   const recipe = compile(resolveInWorkspace('.review-preview-recipe.mp4'), 'review-recipe');
@@ -307,6 +311,9 @@ export async function renderReviewWindow(
   return {
     revision: comp.rev,
     ...window,
+    proxy: scale < 1,
+    width: doc.width,
+    height: doc.height,
     output: relative(getWorkspace(), output),
     playback: `/api/review-playback/${file}`,
     bytes: size,

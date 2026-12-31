@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Review and adjust cuts](docs/using-the-editor.md#review-and-adjust-a-cut) with linked clips, ripple previews, crop keyframes, proxy playback and a queue of unresolved notes.
+
 - Added [first edit controls](docs/first-export.md#first-edit-controls). Copy the active workspace, check it with your assistant, confirm large or multi-file imports and press **S** to split a selected clip.
 - Setup checks now flag missing ffprobe, libx264 and AAC before MP4 export.
 
